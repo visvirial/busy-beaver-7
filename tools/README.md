@@ -1,0 +1,28 @@
+# Tools
+
+Exact copies of the programs used for the search and the certification (no edits; the comments inside are
+the original working notes). None of them is trusted by the Coq claim, which depends only on busycoq,
+`coq/framework/` and the proof files.
+
+| file | role | build / usage |
+|---|---|---|
+| `gpulin.cu` | GPU decider (cyclers, translated cyclers, halters, `OUT` = span limit) over a batch of TMs | `nvcc -O3 -arch=sm_86 -o gpulin gpulin.cu`; `gpulin [-o OUTDIR] [-c CHUNK] [-E LINEND] [-M MEM_MB] TMFILE MAXSTEPS LINBUDGET SPANMAX K KC` |
+| `linref3.c` | CPU reference of the same detector; output identical to `gpulin` bit for bit (regression) | `gcc -O2 -o linref3 linref3.c`; `linref3 MAXSTEPS LINBUDGET SPANMAX K KC [LINEND] < tms` |
+| `certcheck.c` | independent checker of `(t0, p, d)` certificates by plain simulation (no shared code) | `gcc -O2 -o certcheck certcheck.c`; stdin `tm t0 p d`, prints `OK`/`BAD` + summary |
+| `hsim.c` | independent plain simulator for halting claims | `gcc -O2 -o hsim hsim.c`; `hsim MAXSTEPS < tms` prints `tm HALT steps` or `tm RUN maxsteps` |
+| `tcplan.c` | chooses the smallest Coq budget `T` for `TC.v` by emulating `TC_state` / `check_TC` exactly | `gcc -O2 -o tcplan tcplan.c`; stdin `TM t0 p d L R`, stdout `TM t0 p d span T_m1 T_min n p status sim_s` |
+| `gen_coq.py` | writes proof files + `.idx` from a plan (`kind TM T P n0`); `render()` is used by the checks | `gen_coq.py PLAN OUTDIR PREFIX [--target-s 1800] [--max-per-file 500] [--long-s 900]` |
+| `audit.py` | end-to-end audit of the internal result directories against the gpulin output | `audit.py M2ROWS DIR [DIR ...]`, see docstring |
+
+Output columns of `gpulin` / `linref3` (tab-separated):
+`tm status steps t0 p d q a b L R hash src` with `status` in `TC CYCLER HALT OUT UNKNOWN BADTM`.
+`steps` is the detection step (for `HALT`: the number of steps including the halting transition).
+
+Parameters of the BB(7) run: `MAXSTEPS = LINBUDGET = 2^30`, `K = 4096`, `SPANMAX = 2^19` for the main scan,
+then the `OUT` rows again at `SPANMAX = 2^20` (see docs/method.md).
+
+Notes
+- `gen_coq.py` always creates `OUTDIR/long/`, possibly empty.
+- `certcheck` and `hsim` allocate 4 GiB of (lazily zeroed) memory each; `certcheck` handles heads within
+  +-2^30 cells, `hsim` within +-2^31.
+- md5: `gpulin.cu` 755907c0a54e288c06a8b714b1214f3d, `linref3.c` 8148a080af7ba5ea9eccd42cc0017311.

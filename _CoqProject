@@ -1,0 +1,4 @@
+# Template for IDEs (CoqIDE, VsCoq, Proof General).
+# Run `scripts/build.sh --framework-only` first: it copies the busycoq dependencies and coq/framework/*.v into
+# _build/lib and compiles them there, all under the logical prefix BusyCoq. Proof files are then opened with:
+-Q _build/lib BusyCoq

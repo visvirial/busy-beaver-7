@@ -1,0 +1,142 @@
+# Method
+
+## 1. The decider (`gpulin`)
+
+`tools/gpulin.cu` (CUDA) runs each machine from the blank tape for at most `MAXSTEPS` steps and reports
+`HALT`, `CYCLER`, `TC` (translated cycler), `OUT` (visited span exceeded `SPANMAX`), `UNKNOWN` or `BADTM`
+(malformed input line). `tools/linref3.c` is a plain CPU reference of the same specification (the header of
+`linref3.c` is the normative description); on every regression configuration the two produce byte-identical
+output (all 13 columns).
+
+### Criterion (Lin recurrence)
+
+A certificate is `(t0, p, d)`. Let `X` be the configuration at step `t0` and `Y` the one at step `t0 + p`.
+The machine is a (translated) cycler if `X` and `Y` have the same state, the head moved by `d`, and the tape
+of `X` equals the tape of `Y` shifted by `d` on every cell the machine can still read:
+
+- `d > 0`: `tape_X[x] = tape_Y[x + d]` for all `x >= lo`, where `lo` is the leftmost head position during the
+  `p` steps (cells right of a right-record head are blank in both);
+- `d < 0`: mirror image, `x <= hi`;
+- `d = 0` (cycler): equality on the head range `[lo, hi]`; the detector actually compares the whole visited
+  tape, which is stronger.
+
+Then the same `p`-step segment repeats forever, so the machine never halts.
+
+### Where the snapshots `X` come from
+
+- `C` slot (cyclers): a full-tape snapshot at steps `0, 1, 2, 4, ..., 2^k`, compared whenever state and head
+  position repeat (a head-word + position-aware tape hash is only a filter; the decision is an exact compare).
+- `R` / `L` slots (translated cyclers): a full-tape snapshot at the first right (left) record after each
+  `2^k`, compared at every later record in the same state.
+- `r` / `l` slots: the `K` cells at the head at record number `1, 2, 4, ..., 2^j`.
+- Snapshots are taken only before `LINBUDGET` (rounded up to a power of two `2^K`); existing snapshots stay
+  checked until `max(2^K, LINEND)` (`LINEND` defaults to `MAXSTEPS`).
+
+### Budgets of the BB(7) run
+
+- Input: the current BB(7) holdout list, 12,662,080 machines (TBD: exact source and hash), shuffled into 127
+  batches `b000`..`b126`.
+- `MAXSTEPS = LINBUDGET = 2^30`, `K = 4096`.
+- Main scan with `SPANMAX = 2^19`; every `OUT` row is run again with `SPANMAX = 2^20` (shards `r000`, ...).
+  A machine that stays within `2^19` cells gives the same row at `2^20`, so the result equals a single run
+  at `2^20`.
+- With `MAXSTEPS = LINBUDGET` the grace window is empty, so some translated cyclers whose recurrence is
+  confirmed only after `2^30` steps are reported `UNKNOWN`. This affects completeness only, never soundness.
+
+## 2. Coq certificate
+
+The Coq side does not use the gpulin certificate. It uses busycoq's `TC.v` decider, instantiated for 7 states
+(`TC72 := TC BB72`), whose soundness theorem is
+
+```coq
+decide_TC_spec : decide_TC tm ls = true -> ~halts tm c0
+```
+
+Parameter `ls = [([T], n0)]`: run `T` iterations of the record-based `TC_state` (one iteration = one step, or
+one record event when the head enters an unvisited cell), then
+
+- `n0 = O` (translated cyclers): `check_TC` looks for the smallest `n` such that the last `2n` records are
+  periodic with period `n` (records are compared by length, direction and a hash of the transition
+  segment), then simulates the candidate period `p` on a bounded configuration and compares. Cost about
+  `T + 2p` iterations.
+- `n0 = p + 1` (cyclers): `BoundedConfig.find_cycle` runs `n0` steps looking for a repeated configuration.
+  `check_TC` cannot prove a cycler (no new records). `T = t0 + p + span + 1000`.
+
+Budget for translated cyclers (`tools/tcplan.c`): `T_min`, the first record event at which `check_TC`
+succeeds, found by an exact C emulation of `TC_state` and `check_TC`. If Coq rejects `T_min` (for example
+because Coq's segment hash and the emulation's hash disagree), or `tcplan` finds none, the file is re-run with
+the conservative `T_m1 = t0 + 3p + span + 1000` (at least two full record periods after `t0`, plus one record
+event per visited cell). A wrong budget can only make `Qed` fail; it cannot make a false lemma.
+
+The boolean is checked with `vm_cast_no_check (eq_refl true)`: the kernel re-checks the conversion
+`decide_TC ... = true` at `Qed` with the VM. Assumptions are only the `PrimInt63` primitives and
+`Uint63.eqb_refl` / `Uint63.eqb_correct` (63-bit record times and hashes).
+
+## 3. Verification chain
+
+1. **GPU** (`gpulin`): scan, produce `(t0, p, d, L, R)` for `TC` / `CYCLER`, and the step count for `HALT`.
+2. **CPU, per batch, before anything else uses it**:
+   - `certcheck` (independent code, written from the definition) re-simulates every `TC`/`CYCLER`
+     certificate; a single `BAD` stops the run;
+   - `hsim` (independent simulator) re-runs every `HALT` claim and must halt at exactly the same step;
+   - the output must list the input machines in input order.
+3. **Coq**: `tcplan` -> `gen_coq.py` -> `coqc` for every `TC`/`CYCLER` machine. A lemma counts as proven only
+   if `Qed` succeeds and its `Print Assumptions` block contains only the allowed assumptions; the compiled
+   source must be byte-identical to `gen_coq.render(index)`.
+4. **Audit** (`tools/audit.py`, then `scripts/check_sources.py` for this repository): every `TC`/`CYCLER`
+   machine of the scan has a proven lemma, every lemma is about a machine of the scan with the right kind,
+   no source was altered.
+
+Only step 3 matters for the non-halting claims; steps 1-2 explain where the machines come from, and halting
+machines (not Coq-checked) rely on step 2.
+
+Validation on the first two batches: 3,678 machines (3,674 TC + 4 cyclers), all proven in 176 files, every
+assumption block within the allowlist, `TM_to_str (TM_from_str s) = s` proven for all 3,678 strings.
+Final numbers: TBD.
+
+## 4. Review findings that were fixed
+
+Decider (`gpulin` v4 vs. the first version used for a pilot run):
+
+- The cycler slot stored only `KC` cells around the head and missed cyclers wider than `KC/2` (22 known
+  cyclers of span ~12k were missed). Now a full-tape snapshot with an exact compare.
+- All checks stopped at `2^K`, so translated cyclers whose record snapshot needed more steps to recur were lost.
+  Added the grace window (`LINEND`).
+- Input lines starting with `-` (e.g. `---1RB_...`) were silently dropped; a malformed line made `gpulin` abort
+  and `linref3` reuse the previous machine's transitions. Now: fewer than 7 states are padded with halting
+  transitions, malformed lines give `BADTM`, same rules in both programs.
+- Driver: the chunk count accepted stray files, so a missing chunk could go unrecomputed (the order check still
+  failed loudly). Now exactly chunks `0..N-1` are counted and verified.
+- Independent review of the GPU code: mutation tests (13 seeded bugs, every unsound compare mutant caught by
+  `certcheck`), `compute-sanitizer` memcheck/initcheck/racecheck/synccheck clean, GPU == CPU reference on 21
+  stress configurations. With the hash filter removed the output is identical (the filter is lossless).
+
+Checkers:
+
+- `certcheck`: `p <= 0` is now rejected; transitions of missing state rows are treated as halting.
+- When matching result tables by machine string, `join` mis-pairs keys containing `_`/`-` under the default
+  locale; comparisons are done with `awk` instead.
+
+Coq pipeline:
+
+- `TC.v` counts each record event as an iteration, so the real step count after `T` iterations is
+  `T - (#visited cells)`. The first budget rule `t0 + 3p + 64` failed for machines with a small period and a
+  wide tape; the rule now includes `+ span`.
+- The worker accepted a `.v` file that proved a different machine than its index row; it now requires the
+  compiled source to be byte-identical to `gen_coq.render(index)`.
+- A truncated `Print Assumptions` output was accepted; the worker now requires the exact expected set per
+  lemma (this repository's `check_log.py` requires one block per `Print Assumptions` and every entry in the
+  allowlist).
+- Only `Finished transaction ... (successful)` counts as a finished lemma.
+- `gen_coq.render` rejects strings that are not exactly 7 groups (a malformed string would silently parse into
+  a different machine, see README).
+- Infrastructure failures (no timing line from the process wrapper) re-queue the file instead of marking it
+  failed; a file containing a forbidden token no longer crashes the worker.
+
+Halters (independent check):
+
+- Halting and the step counts were confirmed by re-simulation, and novelty by a normalized search
+  (relabelings and mirrors) with positive controls.
+- An earlier explanation of why a public GPU simulation did not report these halters (a per-machine wall-clock
+  timeout) was not supported by the data and was withdrawn; the cause is unknown.
+- Exact-string wiki searches in the `---` notation have no positive control and are not counted as evidence.
