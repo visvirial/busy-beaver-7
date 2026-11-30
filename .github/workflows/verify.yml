@@ -102,7 +102,7 @@ jobs:
       options: --user root
     strategy:
       fail-fast: false
-      max-parallel: 20
+      max-parallel: 10   # leave runners for ci (this account gets about 12 concurrent jobs)
       matrix:
         job: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
