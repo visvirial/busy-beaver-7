@@ -1,5 +1,8 @@
 # BB(7) holdouts: Coq non-halting proofs for cyclers and translated cyclers
 
+[![ci](https://github.com/visvirial/busy-beaver-7/actions/workflows/ci.yml/badge.svg)](https://github.com/visvirial/busy-beaver-7/actions/workflows/ci.yml)
+[![verify](https://github.com/visvirial/busy-beaver-7/actions/workflows/verify.yml/badge.svg)](https://github.com/visvirial/busy-beaver-7/actions/workflows/verify.yml)
+
 This repository contains machine-checked proofs (BusyCoq on Coq 8.20) that a set of 7-state, 2-symbol
 Turing machines from the current BB(7) holdout list (12,662,080 machines) never halt, plus a table of holdout
 machines that do halt. All machines were found by `gpulin`, a GPU decider for **cyclers** and **translated cyclers**
@@ -81,7 +84,8 @@ certs/           <shard>.tsv, one row per proven machine: gpulin certificate + C
 halters/         halting holdouts: halters.tsv, format and caveats in halters/README.md
 tools/           the decider, independent checkers and the generators that produced this repository
 scripts/         build.sh (compile + axiom check), check_log.py, check_sources.py,
-                 export_results.sh (maintainer tool that copies finished proofs from the compute hosts)
+                 export_results.sh (maintainer tool that copies finished proofs from the compute hosts),
+                 ci/ (helpers of the GitHub Actions workflows in .github/workflows/)
 docs/method.md   decider specification, verification chain, review findings
 LICENSE          MIT; LICENSES/busycoq-MIT.txt is busycoq's license (framework files are derived from it)
 busycoq/         git submodule, ccz181078/busycoq pinned at d7ff927 (branch BB6)
@@ -127,6 +131,46 @@ The result is `_build/summary.tsv` (file, OK/FAIL, seconds, message); the script
 - `tools/audit.py` is the end-to-end audit used on the original compute-host result directories
   (`results/`, `done/`, `logs/`) against the full gpulin output; it is kept for reference. Usage is in its
   docstring. Its final output will be published once the run has finished.
+
+## Continuous verification
+
+Two GitHub Actions workflows check this repository with Coq 8.20.1 from the official `coqorg/coq:8.20.1` image and
+busycoq at the pinned submodule commit.
+
+- **ci** ([.github/workflows/ci.yml](.github/workflows/ci.yml)), on every push and pull request, a few minutes:
+  `scripts/check_sources.py`, a scan of the tracked files for absolute home paths, private host names and private
+  IP addresses (`scripts/ci/check_private.sh`), the busycoq dependency + framework build (`BB72`, `Individual72`,
+  `TC72`), and a sample of 3 lemmas drawn pseudo-randomly from the repository (seeded by the commit SHA,
+  `scripts/ci/sample.py`) compiled and checked with `scripts/check_log.py`. It is a smoke test of the toolchain,
+  not a proof check of the whole repository.
+- **verify** ([.github/workflows/verify.yml](.github/workflows/verify.yml)), daily, after every successful `ci` run
+  on `main`, and on demand: the incremental full verification. Every proof file whose verification key is not yet
+  in the ledger is compiled with `scripts/build.sh` (4 files in parallel per job, up to 200 jobs of at most 5 hours
+  each, planned from the `T`/`P` columns of the `.idx` files) and its log is checked with `scripts/check_log.py`
+  (exit code 0, one successful `Time Qed` per lemma, only the allowed axioms). A file that fails is listed in the
+  run summary, fails the run and is not recorded; a file that runs out of time is retried in the next run.
+
+The **verification key** of a proof file is the sha256 over its `.v`, its `.idx`, the three framework files, the
+pinned busycoq commit and the Coq version string (exact definition in `scripts/ci/ledger.py`). Any change of any
+of these gives a new key, so the file is verified again. The **ledger** is
+[`verified/ledger.tsv` on the branch `ci-verified`](https://github.com/visvirial/busy-beaver-7/blob/ci-verified/verified/ledger.tsv), one row per
+verified key (`key file lemmas seconds date run`, where `seconds` is the coqc wall time on one runner core and
+`run` the Actions run ID with the logs); [`verified/summary.md`](https://github.com/visvirial/busy-beaver-7/blob/ci-verified/verified/summary.md)
+shows verified vs. total files and lemmas and the failures of the last run. The branch is written only by the
+`verify` workflow; `main` is never modified by CI. A key in the ledger means: this exact file was compiled by
+GitHub-hosted runners with that Coq and passed all checks. It is a convenience, not a replacement for checking the
+proofs yourself.
+
+To reproduce a ledger entry locally (or everything with `scripts/build.sh -j N`):
+
+```sh
+git clone --recursive https://github.com/visvirial/busy-beaver-7 && cd busy-beaver-7
+docker run --rm -it -v "$PWD":/w -w /w coqorg/coq:8.20.1 bash    # or any Coq 8.20.1 installation
+scripts/build.sh -j 4 coq/proofs/b000/b000_F0001.v                # compile + check_log.py, see _build/summary.tsv
+python3 scripts/ci/ledger.py keys --coq-version "$(coqc --print-version | head -1)" | grep b000_F0001
+```
+
+The last command prints the file's key, which can be looked up in the ledger.
 
 ## Reproducing the search (optional)
 

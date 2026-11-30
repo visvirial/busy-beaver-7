@@ -2,10 +2,16 @@
 # build.sh: compile the BusyCoq dependencies, the 7-state framework and every proof file, and check that
 # every Print Assumptions block lists only the allowed axioms.
 #
-# usage: scripts/build.sh [-j N] [--framework-only] [--no-source-check] [PROOF.v ...]
+# usage: scripts/build.sh [-j N] [--framework-only] [--no-source-check] [--reuse-lib] [--timeout S]
+#                        [--stop-after EPOCH] [--hard-end EPOCH] [PROOF.v ...]
 #   -j N               parallel coqc processes (default 4; each proof file needs ~1-1.5 GB of RAM)
 #   --framework-only   build busycoq deps + coq/framework only
 #   --no-source-check  skip scripts/check_sources.py (render/index/coverage check)
+#   --reuse-lib        keep an existing _build/lib if its stamp (sha256 of every library source + coqc version)
+#                      matches; otherwise rebuild it (used by CI with a cached _build/lib)
+#   --timeout S        per proof file time limit in seconds (status TIMEOUT; default: none)
+#   --stop-after EPOCH do not start a proof file after this unix time (status SKIP)
+#   --hard-end EPOCH   cap each file's time limit so that it ends by this unix time (status TIMEOUT)
 #   PROOF.v ...        compile only these proof files (default: every coq/proofs/**/*.v)
 # environment:
 #   BUSYCOQ=DIR        busycoq checkout (default: ./busycoq, the git submodule)
@@ -20,14 +26,18 @@ BUSYCOQ=${BUSYCOQ:-$ROOT/busycoq}
 COQC=${COQC:-coqc}
 COQDEP=${COQDEP:-$(dirname "$(command -v "$COQC")")/coqdep}
 PIN=d7ff927b8c5d89e46ddaf947b25c2d404c56eccb   # ccz181078/busycoq, branch BB6
-J=4; FRAMEWORK_ONLY=0; SRC_CHECK=1; PROOFS=()
+J=4; FRAMEWORK_ONLY=0; SRC_CHECK=1; REUSE=0; TLIM=0; STOP_AFTER=0; HARD_END=0; PROOFS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -j) J=$2; shift 2 ;;
     -j*) J=${1#-j}; shift ;;
     --framework-only) FRAMEWORK_ONLY=1; shift ;;
     --no-source-check) SRC_CHECK=0; shift ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    --reuse-lib) REUSE=1; shift ;;
+    --timeout) TLIM=$2; shift 2 ;;
+    --stop-after) STOP_AFTER=$2; shift 2 ;;
+    --hard-end) HARD_END=$2; shift 2 ;;
+    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
     *) PROOFS+=("$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"); shift ;;
   esac
 done
@@ -49,21 +59,29 @@ fi
 
 # 1. busycoq dependency closure of the framework, copied next to the framework (logical prefix BusyCoq)
 LIB=$ROOT/_build/lib
-rm -rf "$LIB"; mkdir -p "$LIB" "$ROOT/_build/proofs" "$ROOT/_build/logs"
+NEW=$ROOT/_build/lib.new
+rm -rf "$NEW"; mkdir -p "$NEW" "$ROOT/_build/proofs" "$ROOT/_build/logs"
 todo=(TC Individual Flip HashTable); declare -A seen=()
 while [ ${#todo[@]} -gt 0 ]; do
   f=${todo[0]}; todo=("${todo[@]:1}")
   [ -n "${seen[$f]:-}" ] && continue; seen[$f]=1
   [ -f "$BUSYCOQ/verify/$f.v" ] || die "missing busycoq dependency $f.v"
-  cp "$BUSYCOQ/verify/$f.v" "$LIB/"
+  cp "$BUSYCOQ/verify/$f.v" "$NEW/"
   for d in $("$COQDEP" -Q "$BUSYCOQ/verify" BusyCoq "$BUSYCOQ/verify/$f.v" 2>/dev/null | head -1 | cut -d: -f2-); do
     case "$d" in *.vo) b=$(basename "$d" .vo); [ -z "${seen[$b]:-}" ] && todo+=("$b") ;; esac
   done
 done
 for f in BB72 Individual72 TC72; do
-  [ -e "$LIB/$f.v" ] && die "framework file $f.v clashes with a busycoq file"
-  cp "$ROOT/coq/framework/$f.v" "$LIB/"
+  [ -e "$NEW/$f.v" ] && die "framework file $f.v clashes with a busycoq file"
+  cp "$ROOT/coq/framework/$f.v" "$NEW/"
 done
+STAMP=$( (cd "$NEW" && sha256sum ./*.v; "$COQC" --print-version) | sha256sum | cut -d' ' -f1)
+if [ "$REUSE" = 1 ] && [ -f "$LIB/.stamp" ] && [ "$(cat "$LIB/.stamp")" = "$STAMP" ] \
+   && [ "$(cd "$LIB" && ls ./*.vo 2>/dev/null | wc -l)" = "$(cd "$NEW" && ls ./*.v | wc -l)" ]; then
+  rm -rf "$NEW"
+  echo "build.sh: reusing _build/lib (stamp $STAMP)"
+else
+rm -rf "$LIB"; mv "$NEW" "$LIB"
 echo "build.sh: compiling $(ls "$LIB"/*.v | wc -l) library files (busycoq ${#seen[@]} + framework 3), -j $J"
 ( cd "$LIB"
   "$COQDEP" -Q . BusyCoq ./*.v > .deps 2>/dev/null
@@ -75,7 +93,9 @@ all: \$(VS:.v=.vo)
 include .deps
 EOF
   make -s -j"$J" all ) || die "library build failed"
+echo "$STAMP" > "$LIB/.stamp"
 echo "build.sh: library OK"
+fi
 [ "$FRAMEWORK_ONLY" = 1 ] && exit 0
 
 # 2. source / index / coverage check
@@ -88,15 +108,30 @@ if [ ${#PROOFS[@]} -eq 0 ]; then
   mapfile -t PROOFS < <(find "$ROOT/coq/proofs" -name '*.v' | sort)
 fi
 [ ${#PROOFS[@]} -eq 0 ] && { echo "build.sh: no proof files"; exit 0; }
-export ROOT LIB COQC
+export ROOT LIB COQC TLIM STOP_AFTER HARD_END
 one() {
-  src=$1; rel=${src#"$ROOT/coq/proofs/"}; rel=${rel%.v}
+  src=$1
+  case "$src" in "$ROOT/coq/proofs/"*) rel=${src#"$ROOT/coq/proofs/"} ;; *) rel=_other/$(basename "$src") ;; esac
+  rel=${rel%.v}
   out=$ROOT/_build/proofs/$rel.vo; log=$ROOT/_build/logs/$rel.log
   mkdir -p "$(dirname "$out")" "$(dirname "$log")"
   t0=$(date +%s); rc=0
-  "$COQC" -q -noglob -Q "$LIB" BusyCoq -o "$out" "$src" > "$log" 2>&1 || rc=$?
+  if [ "$STOP_AFTER" -gt 0 ] && [ "$t0" -ge "$STOP_AFTER" ]; then
+    printf '%s\t%s\t%s\t%s\n' "$rel" SKIP 0 "not started: --stop-after reached"; return 0
+  fi
+  lim=$TLIM
+  if [ "$HARD_END" -gt 0 ]; then
+    left=$((HARD_END - t0)); [ "$left" -lt 1 ] && left=1
+    if [ "$lim" -eq 0 ] || [ "$left" -lt "$lim" ]; then lim=$left; fi
+  fi
+  if [ "$lim" -gt 0 ]; then
+    timeout -k 30 "$lim" "$COQC" -q -noglob -Q "$LIB" BusyCoq -o "$out" "$src" > "$log" 2>&1 || rc=$?
+  else
+    "$COQC" -q -noglob -Q "$LIB" BusyCoq -o "$out" "$src" > "$log" 2>&1 || rc=$?
+  fi
   echo "EXIT $rc" >> "$log"
   st=FAIL; msg="coqc exit $rc"
+  if [ "$lim" -gt 0 ] && { [ $rc -eq 124 ] || [ $rc -eq 137 ]; }; then st=TIMEOUT; msg="time limit ${lim}s"; fi
   if [ $rc -eq 0 ]; then
     if msg=$(python3 "$ROOT/scripts/check_log.py" "$src" "$log" 2>&1); then st=OK; fi
   fi
@@ -105,7 +140,7 @@ one() {
 }
 export -f one
 printf '%s\n' "${PROOFS[@]}" | xargs -d '\n' -P "$J" -I{} bash -c 'one "$1"' _ {} | tee "$ROOT/_build/summary.tsv"
-nf=$(awk -F'\t' '$2!="OK"' "$ROOT/_build/summary.tsv" | wc -l)
+nf=$(awk -F'\t' '$2!="OK"' "$ROOT/_build/summary.tsv" | wc -l)   # FAIL, TIMEOUT and SKIP all count
 nl=$(awk -F'\t' '$2=="OK"{split($4,a," "); n+=a[2]} END{print n+0}' "$ROOT/_build/summary.tsv")
 echo "build.sh: ${#PROOFS[@]} proof files, $nf failed, $nl lemmas checked"
 [ "$nf" -eq 0 ]

@@ -1,0 +1,59 @@
+# ci: quick checks on every push and pull request (a few minutes).
+#   - repository audit (scripts/check_sources.py) and a scan for private paths / host names
+#   - busycoq dependencies + 7-state framework built with Coq 8.20.1 (official coqorg/coq image)
+#   - a small pseudo-random sample of lemmas (seeded by the commit SHA) compiled and checked with check_log.py
+# The full, incremental verification of every proof file is verify.yml.
+name: ci
+
+on:
+  push:
+    branches-ignore: [ci-verified]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: coqorg/coq:8.20.1
+      options: --user root
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Coq toolchain
+        run: |
+          # the image provides Coq through opam for the user "coq"; use its binaries directly
+          bin=$(dirname "$(ls ~coq/.opam/*/bin/coqc | head -1)")
+          echo "$bin" >> "$GITHUB_PATH"
+          "$bin/coqc" --print-version
+          echo "busycoq at $(git -C busycoq rev-parse HEAD)"
+
+      - name: Repository audit (check_sources.py)
+        run: python3 scripts/check_sources.py .
+
+      - name: No private paths or host names
+        run: scripts/ci/check_private.sh .
+
+      - name: Build busycoq dependencies and the framework (BB72, Individual72, TC72)
+        run: scripts/build.sh -j 4 --framework-only
+
+      - name: Compile a sample of lemmas
+        env:
+          SEED: ${{ github.sha }}
+        run: |
+          python3 scripts/ci/sample.py "$SEED" _build/ci/ci_sample.v --lemmas 3
+          scripts/build.sh -j 4 --reuse-lib --no-source-check --timeout 900 _build/ci/ci_sample.v
+          grep -E 'Finished transaction' _build/logs/_other/ci_sample.log

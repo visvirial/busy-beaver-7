@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""ledger.py: verification keys, planning and ledger bookkeeping for the incremental CI verification
+(.github/workflows/verify.yml). Needs only python3 and git; Coq is only asked for its version string.
+
+Verification key of a proof file coq/proofs/<shard>/<file>.v: sha256 of the text
+    bb7-verify-key v1
+    proof <sha256 of the .v>
+    index <sha256 of the .idx>
+    BB72.v <sha256>
+    Individual72.v <sha256>
+    TC72.v <sha256>
+    busycoq <commit pinned by the busycoq submodule (git ls-tree HEAD busycoq)>
+    coq <first line of `coqc --print-version`>
+(one item per line, each line ending in a newline). A file whose key is in the ledger was compiled by that exact
+Coq on exactly these sources and passed scripts/check_log.py; any change of any input gives a new key.
+
+Ledger (verified/ledger.tsv on branch ci-verified): header line, then one row per verified key:
+    key  file  lemmas  seconds  date  run
+(file = <shard>/<file> under coq/proofs without .v; seconds = coqc wall time of that file on one core).
+
+usage:
+  ledger.py keys --coq-version V [--root R]                     -> TSV: file key lemmas cost (T+2P, T+n0 for CYC)
+  ledger.py union OUT IN...                                     -> merged ledger (missing inputs are ignored)
+  ledger.py plan --ledger L --coq-version V --out PLAN.json [--max-jobs 200] [--job-hours 5] [--min-job-hours 1]
+                 [--rate 1.5e6] [--cores 4]                     -> writes PLAN.json, prints GitHub outputs
+  ledger.py job PLAN.json ID [--timeout]                        -> the proof file paths of matrix job ID
+                                                                   (or its per-file time limit in seconds)
+  ledger.py collect --keys KEYS --summary SUMMARY.tsv --run RUN --out DIR
+                                                                -> DIR/verified.tsv (ledger rows), DIR/other.tsv
+  ledger.py merge --ledger L --keys KEYS --plan PLAN.json --out-ledger L2 --out-summary S.md DIR...
+                                                                -> exit 1 if any file FAILed
+"""
+import argparse, collections, datetime, glob, hashlib, json, os, subprocess, sys
+
+ROOT_DEFAULT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+FRAMEWORK = ('BB72.v', 'Individual72.v', 'TC72.v')
+HEADER = 'key\tfile\tlemmas\tseconds\tdate\trun\n'
+
+
+def sha(path):
+    return hashlib.sha256(open(path, 'rb').read()).hexdigest()
+
+
+def busycoq_commit(root):
+    out = subprocess.run(['git', '-C', root, 'ls-tree', 'HEAD', 'busycoq'], check=True,
+                         capture_output=True, text=True).stdout.split()
+    if len(out) < 3 or out[1] != 'commit':
+        sys.exit('ledger.py: cannot read the busycoq gitlink')
+    return out[2]
+
+
+def keys(root, coq_version):
+    """[(file, key, lemmas, cost)] for every proof file, sorted by file."""
+    fw = ''.join('%s %s\n' % (f, sha(os.path.join(root, 'coq', 'framework', f))) for f in FRAMEWORK)
+    tail = fw + 'busycoq %s\ncoq %s\n' % (busycoq_commit(root), coq_version.strip().split('\n')[0])
+    res = []
+    base = os.path.join(root, 'coq', 'proofs')
+    for v in sorted(glob.glob(os.path.join(base, '**', '*.v'), recursive=True)):
+        idx = v[:-2] + '.idx'
+        text = 'bb7-verify-key v1\nproof %s\nindex %s\n' % (sha(v), sha(idx)) + tail
+        cost = n = 0
+        for l in open(idx):
+            x = l.rstrip('\n').split('\t')
+            T, P, n0 = int(x[3]), int(x[4]), int(x[5])
+            cost += T + 2 * P if x[2] == 'TC' else T + n0
+            n += 1
+        res.append((os.path.relpath(v, base)[:-2], hashlib.sha256(text.encode()).hexdigest(), n, cost))
+    return res
+
+
+def read_ledger(path):
+    rows = collections.OrderedDict()
+    if path and os.path.exists(path):
+        for l in open(path):
+            x = l.rstrip('\n').split('\t')
+            if len(x) >= 6 and len(x[0]) == 64 and x[0] != 'key':
+                rows.setdefault(x[0], x[:6])
+    return rows
+
+
+def write_ledger(path, rows):
+    with open(path, 'w') as f:
+        f.write(HEADER + ''.join('\t'.join(r) + '\n' for r in sorted(rows.values(), key=lambda r: (r[1], r[0]))))
+
+
+def read_keys(path):
+    return [(x[0], x[1], int(x[2]), int(x[3])) for x in (l.rstrip('\n').split('\t') for l in open(path)) if len(x) == 4]
+
+
+def gh_output(**kv):
+    out = os.environ.get('GITHUB_OUTPUT')
+    lines = ''.join('%s=%s\n' % (k, v) for k, v in kv.items())
+    if out:
+        open(out, 'a').write(lines)
+    sys.stdout.write(lines)
+
+
+def pack(pending, est, target, cap, cores, max_jobs):
+    """LPT: each file goes to the least loaded slot (of `cores` per job) that stays within `target`; a new job is
+    opened when none fits; files that do not fit into max_jobs jobs (or exceed cap alone) are deferred."""
+    jobs, deferred = [], []
+    for r in pending:
+        e = est(r[3]); best = None
+        for j in jobs:
+            s = min(range(cores), key=lambda i: j['slots'][i])
+            if j['slots'][s] + e <= target and (best is None or j['slots'][s] < best[0]['slots'][best[1]]):
+                best = (j, s)
+        if best is None:
+            if len(jobs) < max_jobs and e <= cap:
+                jobs.append({'slots': [0.0] * cores, 'files': []}); best = (jobs[-1], 0)
+            else:
+                deferred.append(r); continue
+        best[0]['slots'][best[1]] += e; best[0]['files'].append(r[0])
+        best[0]['max_file_s'] = max(best[0].get('max_file_s', 0), e)
+    return jobs, deferred
+
+
+def cmd_keys(a):
+    for f, k, n, c in keys(a.root, a.coq_version):
+        print('%s\t%s\t%d\t%d' % (f, k, n, c))
+
+
+def cmd_union(a):
+    rows = collections.OrderedDict()
+    for p in a.inputs:
+        for k, r in read_ledger(p).items():
+            rows.setdefault(k, r)
+    write_ledger(a.out, rows)
+    print('union: %d keys' % len(rows))
+
+
+def cmd_plan(a):
+    led = read_ledger(a.ledger)
+    allk = keys(a.root, a.coq_version)
+    pending = [r for r in allk if r[1] not in led]
+    # budget per job: spread the work over up to max_jobs jobs, at least min_job_hours, at most job_hours each
+    est = lambda c: c / a.rate                                    # seconds on one core
+    total = sum(est(r[3]) for r in pending)
+    cap = a.job_hours * 3600
+    pending.sort(key=lambda r: -r[3])
+    biggest = est(pending[0][3]) if pending else 0
+    target = min(cap, max(a.min_job_hours * 3600, total / (a.cores * a.max_jobs), biggest))
+    while True:
+        jobs, deferred = pack(pending, est, target, cap, a.cores, a.max_jobs)
+        if not deferred or target >= cap:
+            break
+        target = min(cap, target * 1.25)
+    plan = {'coq_version': a.coq_version, 'rate': a.rate, 'cores': a.cores, 'target_s': target,
+            'files_total': len(allk), 'lemmas_total': sum(r[2] for r in allk),
+            'files_pending': len(pending), 'files_deferred': [r[0] for r in deferred],
+            'jobs': [{'id': i, 'est_s': round(max(j['slots'])), 'max_file_s': round(j['max_file_s']),
+                      'files': sorted(j['files'])} for i, j in enumerate(jobs)]}
+    json.dump(plan, open(a.out, 'w'), indent=1)
+    msg = ('plan: %d files (%d lemmas), %d in the ledger, %d pending (%.1f core-hours at %.2g it/s), '
+           '%d jobs (target %.0f min), %d deferred to a later run'
+           % (len(allk), plan['lemmas_total'], len(allk) - len(pending), len(pending), total / 3600, a.rate,
+              len(jobs), target / 60, len(deferred)))
+    print(msg, file=sys.stderr)
+    s = os.environ.get('GITHUB_STEP_SUMMARY')
+    if s:
+        open(s, 'a').write('### Plan\n\n%s\n' % msg)
+    gh_output(pending=len(pending) - len(deferred), matrix=json.dumps([j['id'] for j in plan['jobs']]))
+
+
+def cmd_job(a):
+    plan = json.load(open(a.plan))
+    j = plan['jobs'][a.id]
+    if a.timeout:     # per-file time limit: 3x the largest estimate of the job, at least 30 min
+        print(max(1800, 3 * j['max_file_s'])); return
+    for f in j['files']:
+        print(os.path.join(a.root, 'coq', 'proofs', f + '.v'))
+
+
+def cmd_collect(a):
+    km = {r[0]: r for r in read_keys(a.keys)}
+    os.makedirs(a.out, exist_ok=True)
+    date = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
+    ver, other = [], []
+    if os.path.exists(a.summary):
+        for l in open(a.summary):
+            x = l.rstrip('\n').split('\t')
+            if len(x) < 4:
+                continue
+            rel, st, secs, msg = x[0], x[1], x[2], x[3]
+            r = km.get(rel)
+            if st == 'OK' and r is not None and msg == 'lemmas %d' % r[2]:
+                ver.append('\t'.join((r[1], rel, str(r[2]), secs, date, a.run)))
+            else:
+                if st == 'OK':
+                    st, msg = 'FAIL', 'checked lemma count differs from the index: %s' % msg
+                other.append('\t'.join((rel, st, secs, msg, str(r[3]) if r else '0')))
+    open(os.path.join(a.out, 'verified.tsv'), 'w').write(''.join(v + '\n' for v in ver))
+    open(os.path.join(a.out, 'other.tsv'), 'w').write(''.join(o + '\n' for o in other))
+    print('collect: %d verified, %d not verified' % (len(ver), len(other)))
+
+
+def cmd_merge(a):
+    led = read_ledger(a.ledger)
+    km = {r[1]: r for r in read_keys(a.keys)}
+    plan = json.load(open(a.plan)) if a.plan and os.path.exists(a.plan) else {'files_deferred': [], 'jobs': []}
+    new = 0; other = []; cost = secs = nrate = 0
+    for d in a.dirs:
+        for p in glob.glob(os.path.join(d, '**', 'verified.tsv'), recursive=True):
+            for l in open(p):
+                x = l.rstrip('\n').split('\t')
+                if len(x) != 6:
+                    continue
+                if x[0] not in led:
+                    led[x[0]] = x; new += 1
+                if x[0] in km and int(x[3]) > 0:
+                    cost += km[x[0]][3]; secs += int(x[3]); nrate += 1
+        for p in glob.glob(os.path.join(d, '**', 'other.tsv'), recursive=True):
+            other += [l.rstrip('\n').split('\t') for l in open(p) if l.strip()]
+    write_ledger(a.out_ledger, led)
+    planned = set(f for j in plan['jobs'] for f in j['files'])
+    reported = set()
+    for d in a.dirs:
+        for p in glob.glob(os.path.join(d, '**', '*.tsv'), recursive=True):
+            for l in open(p):
+                x = l.rstrip('\n').split('\t')
+                if p.endswith('verified.tsv') and len(x) == 6: reported.add(x[1])
+                elif p.endswith('other.tsv') and len(x) >= 2: reported.add(x[0])
+    missing = sorted(planned - reported)          # job died before uploading
+    allk = list(km.values())
+    vf = [r for r in allk if r[1] in led]
+    fails = [o for o in other if o[1] == 'FAIL']
+    tmo = [o for o in other if o[1] in ('TIMEOUT', 'SKIP')]
+    now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+    md = ['# Continuous verification: ledger summary', '',
+          'Updated %s by run %s.' % (now, a.run), '',
+          '| | verified | total |', '|---|---|---|',
+          '| proof files | %d | %d |' % (len(vf), len(allk)),
+          '| lemmas | %d | %d |' % (sum(r[2] for r in vf), sum(r[2] for r in allk)), '',
+          'This run: %d files newly verified, %d failed, %d timed out or not started, %d not reported, %d deferred.'
+          % (new, len(fails), len(tmo), len(missing), len(plan['files_deferred']))]
+    if secs:
+        md += ['', 'Measured speed this run: %.3g iterations/s per core (cost T+2P resp. T+n0 over coqc wall time; '
+               '%d files, %.1f core-hours).' % (cost / secs, nrate, secs / 3600)]
+    if fails:
+        md += ['', '## Failed (not added to the ledger)', ''] + ['- `%s`: %s' % (o[0], o[3]) for o in fails]
+    if tmo:
+        md += ['', '## Timed out or not started (retried in the next run)', ''] + \
+              ['- `%s`: %s (%s s)' % (o[0], o[3], o[2]) for o in tmo[:200]]
+    if missing:
+        md += ['', '## Planned but not reported (job lost; retried in the next run)', ''] + \
+              ['- `%s`' % f for f in missing[:200]]
+    open(a.out_summary, 'w').write('\n'.join(md) + '\n')
+    print('\n'.join(md))
+    gh_output(new=new, failed=len(fails), verified_files=len(vf), total_files=len(allk))
+    sys.exit(1 if fails else 0)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--root', default=ROOT_DEFAULT)
+    sp = ap.add_subparsers(dest='cmd', required=True)
+    p = sp.add_parser('keys'); p.add_argument('--coq-version', required=True)
+    p = sp.add_parser('union'); p.add_argument('out'); p.add_argument('inputs', nargs='*')
+    p = sp.add_parser('plan'); p.add_argument('--ledger'); p.add_argument('--coq-version', required=True)
+    p.add_argument('--out', required=True); p.add_argument('--max-jobs', type=int, default=200)
+    p.add_argument('--job-hours', type=float, default=5.0); p.add_argument('--min-job-hours', type=float, default=1.0)
+    p.add_argument('--rate', type=float, default=1.5e6); p.add_argument('--cores', type=int, default=4)
+    p = sp.add_parser('job'); p.add_argument('plan'); p.add_argument('id', type=int)
+    p.add_argument('--timeout', action='store_true', help='print the per-file time limit instead of the files')
+    p = sp.add_parser('collect'); p.add_argument('--keys', required=True); p.add_argument('--summary', required=True)
+    p.add_argument('--run', required=True); p.add_argument('--out', required=True)
+    p = sp.add_parser('merge'); p.add_argument('--ledger'); p.add_argument('--keys', required=True)
+    p.add_argument('--plan'); p.add_argument('--run', default='')
+    p.add_argument('--out-ledger', required=True); p.add_argument('--out-summary', required=True)
+    p.add_argument('dirs', nargs='*')
+    a = ap.parse_args()
+    a.root = os.path.abspath(a.root)
+    {'keys': cmd_keys, 'union': cmd_union, 'plan': cmd_plan, 'job': cmd_job,
+     'collect': cmd_collect, 'merge': cmd_merge}[a.cmd](a)
+
+
+if __name__ == '__main__':
+    main()
