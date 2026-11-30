@@ -10,6 +10,7 @@ the original working notes). None of them is trusted by the Coq claim, which dep
 | `linref3.c` | CPU reference of the same detector; output identical to `gpulin` bit for bit (regression) | `gcc -O2 -o linref3 linref3.c`; `linref3 MAXSTEPS LINBUDGET SPANMAX K KC [LINEND] < tms` |
 | `certcheck.c` | independent checker of `(t0, p, d)` certificates by plain simulation (no shared code) | `gcc -O2 -o certcheck certcheck.c`; stdin `tm t0 p d`, prints `OK`/`BAD` + summary |
 | `hsim.c` | independent plain simulator for halting claims | `gcc -O2 -o hsim hsim.c`; `hsim MAXSTEPS < tms` prints `tm HALT steps` or `tm RUN maxsteps` |
+| `hcanon.c` | third, independent simulator for the halters table: exact step count, sigma, span and the canonical (tree-normal) form | `gcc -O2 -o hcanon hcanon.c`; `hcanon MAXSTEPS [EARLY] < tms`, columns in the header comment |
 | `tcplan.c` | chooses the smallest Coq budget `T` for `TC.v` by emulating `TC_state` / `check_TC` exactly | `gcc -O2 -o tcplan tcplan.c`; stdin `TM t0 p d L R`, stdout `TM t0 p d span T_m1 T_min n p status sim_s` |
 | `gen_coq.py` | writes proof files + `.idx` from a plan (`kind TM T P n0`); `render()` is used by the checks | `gen_coq.py PLAN OUTDIR PREFIX [--target-s 1800] [--max-per-file 500] [--long-s 900]` |
 | `audit.py` | end-to-end audit of the internal result directories against the gpulin output | `audit.py M2ROWS DIR [DIR ...]`, see docstring |

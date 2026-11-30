@@ -92,7 +92,7 @@ machines (not Coq-checked) rely on step 2.
 
 Validation on the first two batches: 3,678 machines (3,674 TC + 4 cyclers), all proven in 176 files, every
 assumption block within the allowlist, `TM_to_str (TM_from_str s) = s` proven for all 3,678 strings.
-Final numbers: TBD.
+Current and final numbers: see the Status section of the top-level README.
 
 ## 4. Review findings that were fixed
 

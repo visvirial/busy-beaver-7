@@ -1,23 +1,36 @@
 # BB(7) holdouts: Coq non-halting proofs for cyclers and translated cyclers
 
-> **Status: skeleton.** The proof files, certificates and final counts will be added after the
-> verification run finishes (expected around 2026-12-10). Every number marked **TBD** is a placeholder.
-
 This repository contains machine-checked proofs (BusyCoq on Coq 8.20) that a set of 7-state, 2-symbol
-Turing machines from the current BB(7) holdout list never halt, plus a table of holdout machines that do halt.
-All machines were found by `gpulin`, a GPU decider for **cyclers** and **translated cyclers** (Lin recurrence).
-The GPU output is not trusted: each non-halting claim is re-proven from scratch by the
+Turing machines from the current BB(7) holdout list (12,662,080 machines) never halt, plus a table of holdout
+machines that do halt. All machines were found by `gpulin`, a GPU decider for **cyclers** and **translated cyclers**
+(Lin recurrence). The GPU output is not trusted: each non-halting claim is re-proven from scratch by the
 translated-cycler decider `TC.v` from [busycoq](https://github.com/ccz181078/busycoq), which is proven
 sound in Coq.
 
+## Status
+
+Proof files are added here as soon as every lemma in them has been accepted by Coq; the counts below are generated
+by `scripts/export_results.sh`.
+
+<!-- STATUS:BEGIN -->
+Run state: **in progress**: the Coq verification run is still running; this section is updated automatically about every 6 hours (expected to finish around 2026-12-10).
+
 | | count |
 |---|---|
-| holdout list scanned | 12,662,080 machines (TBD: name/hash of the exact list) |
-| translated cyclers proven (`TC`) | **TBD** |
-| cyclers proven (`CYCLER`) | **TBD** |
-| proof files | **TBD** |
-| halters found (not Coq-checked, see [halters/](halters/)) | **TBD** |
-| total Coq time | **TBD** core-hours |
+| translated cyclers proven (`TC`) | 12283 |
+| cyclers proven (`CYCLER`) | 15 |
+| lemmas in total | 12298 |
+| proof files | 449 |
+| shards handed to Coq so far | 9 (16232 TC/CYCLER machines) |
+| shards complete (every TC/CYCLER machine proven) | 2 (b000, b001) |
+| shards partially exported | 5 (b002, b003, b004, b005, b006) |
+| shards with nothing exported yet | 2 |
+| halting holdouts listed in [halters/](halters/) (not Coq-checked) | 547 |
+
+A proof file is exported only after every lemma in it was accepted (`PROVEN`). Machines whose first attempt failed are proven again in later files (`_rN`, `_FB<time>`), so a shard can stay partial for a while.
+
+Last update: 2026-11-30 UTC
+<!-- STATUS:END -->
 
 ## What is proven
 
@@ -65,10 +78,12 @@ These are the same assumptions as the upstream busycoq TC proofs. No other axiom
 coq/framework/   BB72.v, Individual72.v, TC72.v: 7-state instantiation of busycoq (see coq/framework/README.md)
 coq/proofs/      <shard>/<file>.v + <file>.idx, generated proof files (see coq/proofs/README.md)
 certs/           <shard>.tsv, one row per proven machine: gpulin certificate + Coq budget (see certs/README.md)
-halters/         halting holdouts (format in halters/README.md; table TBD)
+halters/         halting holdouts: halters.tsv, format and caveats in halters/README.md
 tools/           the decider, independent checkers and the generators that produced this repository
-scripts/         build.sh (compile + axiom check), check_log.py, check_sources.py
+scripts/         build.sh (compile + axiom check), check_log.py, check_sources.py,
+                 export_results.sh (maintainer tool that copies finished proofs from the compute hosts)
 docs/method.md   decider specification, verification chain, review findings
+LICENSE          MIT; LICENSES/busycoq-MIT.txt is busycoq's license (framework files are derived from it)
 busycoq/         git submodule, ccz181078/busycoq pinned at d7ff927 (branch BB6)
 ```
 
@@ -79,7 +94,7 @@ GNU make, bash, python3. Each proof file needs about 1-1.5 GB of RAM while compi
 
 ```sh
 git clone --recursive <this repository>    # or: git submodule update --init
-scripts/build.sh -j 4                      # everything (TBD core-hours in total)
+scripts/build.sh -j 4                      # everything (several thousand core-hours when complete)
 scripts/build.sh --framework-only          # busycoq deps + framework only (< 1 minute)
 scripts/build.sh coq/proofs/b000/b000_F0001.v   # selected files
 ```
@@ -111,7 +126,7 @@ The result is `_build/summary.tsv` (file, OK/FAIL, seconds, message); the script
   (allocates 4 GiB of virtual memory; prints `OK`/`BAD` per row and a summary).
 - `tools/audit.py` is the end-to-end audit used on the original compute-host result directories
   (`results/`, `done/`, `logs/`) against the full gpulin output; it is kept for reference. Usage is in its
-  docstring. TBD: publish its final output once the run has finished.
+  docstring. Its final output will be published once the run has finished.
 
 ## Reproducing the search (optional)
 
@@ -121,4 +136,10 @@ for bit), `certcheck.c`, `hsim.c`, `tcplan.c` (Coq budget planner) and `gen_coq.
 ## Credits and license
 
 The Coq development builds on busycoq (originally by @meithecatte, BB6 branch and `TC.v` maintained by
-@ccz181078). The license of this repository is not decided yet, see [LICENSE.TODO](LICENSE.TODO).
+@ccz181078).
+
+This repository is released under the MIT License, see [LICENSE](LICENSE).
+`coq/framework/BB72.v` and `coq/framework/Individual72.v` are modified copies of busycoq's `verify/BB62.v` and
+`verify/Individual62.v`, and `TC72.v` instantiates busycoq's `TC.v`; busycoq is MIT-licensed, and its license
+text is included verbatim in [LICENSES/busycoq-MIT.txt](LICENSES/busycoq-MIT.txt), which applies to those derived
+parts. busycoq itself is used as a git submodule and is not redistributed here.

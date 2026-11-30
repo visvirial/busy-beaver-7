@@ -1,6 +1,8 @@
 # Proof files
 
-Empty until the verification run is finished (TBD, ~2026-12-10).
+Filled while the verification run progresses (see the Status section of the top-level README). A file is added only
+after every lemma in it was accepted by Coq (`PROVEN`); files are stored uncompressed, exactly as compiled
+(about 300 bytes per lemma, roughly 100 MB for the expected ~250,000 lemmas).
 
 ## Naming (sharded)
 

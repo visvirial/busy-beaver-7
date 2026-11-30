@@ -1,6 +1,7 @@
 # Certificates
 
-Empty until the verification run is finished (TBD). The format below is a proposal and may still change.
+Filled while the verification run progresses (`scripts/export_results.sh`); a row is added only together with its
+proof file, i.e. after every lemma of that file was accepted by Coq. Rows are sorted by file and lemma.
 
 One file per shard, `certs/<shard>.tsv`, tab-separated, with a header line `tm kind t0 p d L R T n0 file lemma`:
 

@@ -14,6 +14,11 @@ possible change:
 review). Nothing in these files is an axiom or an admitted lemma; `decide_TC_spec` and all lemmas it uses
 come from upstream `TC.v`, `TM.v` and their dependencies, which are used unmodified from the submodule.
 
+Each file starts with a 3-line comment naming its busycoq origin and license (MIT, see `LICENSES/busycoq-MIT.txt`).
+Apart from that comment, the files are byte-identical to the ones the proofs were compiled with on the compute
+hosts: `tail -n +4 <file> | md5sum` gives `2da55aedc93aa6d495217c07135f504d` (BB72.v),
+`e7eff3551fdd4dfa4acb60fb33aa8a6f` (Individual72.v) and `aac817b087eb31ed2a8eadc902116777` (TC72.v).
+
 `scripts/build.sh` copies these files next to the upstream dependencies so that all of them live under the
 logical prefix `BusyCoq` (the framework files use `From BusyCoq Require ...`).
 

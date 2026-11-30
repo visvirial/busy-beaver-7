@@ -1,3 +1,6 @@
+(* Derived from busycoq verify/Individual62.v (https://github.com/ccz181078/busycoq, commit d7ff927),
+   MIT License, Copyright (c) 2023 Maja Kądziołka; see LICENSES/busycoq-MIT.txt.
+   Change: 7th state G added (see coq/framework/README.md). *)
 From BusyCoq Require Export Individual BB72.
 
 Module Individual72 := Individual BB72.

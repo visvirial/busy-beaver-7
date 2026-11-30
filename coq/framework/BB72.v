@@ -1,3 +1,6 @@
+(* Derived from busycoq verify/BB62.v (https://github.com/ccz181078/busycoq, commit d7ff927),
+   MIT License, Copyright (c) 2023 Maja Kądziołka; see LICENSES/busycoq-MIT.txt.
+   Change: 7th state G added (see coq/framework/README.md). *)
 (** * Instantiating the development to machines with 7 states and 2 symbols *)
 
 From Coq Require Import Lists.List. Import ListNotations.
