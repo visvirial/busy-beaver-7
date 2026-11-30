@@ -33,6 +33,9 @@ jobs:
         with:
           submodules: true
 
+      - name: Trust the workspace (the container runs as root, the checkout belongs to the runner user)
+        run: git config --global --add safe.directory '*'
+
       - name: Coq toolchain
         run: |
           # the image provides Coq through opam for the user "coq"; use its binaries directly
