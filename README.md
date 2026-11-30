@@ -20,10 +20,10 @@ Run state: **in progress**: the Coq verification run is still running; this sect
 
 | | count |
 |---|---|
-| translated cyclers proven (`TC`) | 12283 |
+| translated cyclers proven (`TC`) | 12385 |
 | cyclers proven (`CYCLER`) | 15 |
-| lemmas in total | 12298 |
-| proof files | 449 |
+| lemmas in total | 12400 |
+| proof files | 463 |
 | shards handed to Coq so far | 9 (16232 TC/CYCLER machines) |
 | shards complete (every TC/CYCLER machine proven) | 2 (b000, b001) |
 | shards partially exported | 5 (b002, b003, b004, b005, b006) |
