@@ -20,14 +20,14 @@ Run state: **in progress**: the Coq verification run is still running; this sect
 
 | | count |
 |---|---|
-| translated cyclers proven (`TC`) | 44566 |
-| cyclers proven (`CYCLER`) | 56 |
-| lemmas in total | 44622 |
-| proof files | 1955 |
-| shards handed to Coq so far | 26 (46838 TC/CYCLER machines) |
-| shards complete (every TC/CYCLER machine proven) | 24 (b000, b001, b002 ... b022, b023) |
-| shards partially exported | 1 (b024) |
-| shards with nothing exported yet | 1 |
+| translated cyclers proven (`TC`) | 66419 |
+| cyclers proven (`CYCLER`) | 82 |
+| lemmas in total | 66501 |
+| proof files | 2740 |
+| shards handed to Coq so far | 53 (94658 TC/CYCLER machines) |
+| shards complete (every TC/CYCLER machine proven) | 27 (b000, b001, b002 ... b118, b126) |
+| shards partially exported | 15 (b024, b025, b026 ... b113, b116) |
+| shards with nothing exported yet | 11 |
 | halting holdouts listed in [halters/](halters/) (not Coq-checked) | 547 |
 
 A proof file is exported only after every lemma in it was accepted (`PROVEN`). Machines whose first attempt failed are proven again in later files (`_rN`, `_FB<time>`), so a shard can stay partial for a while.
