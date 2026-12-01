@@ -1,8 +1,8 @@
 # Halting holdouts
 
-Machines of the BB(7) holdout list that halt: `halters.tsv`, 547 machines (the `HALT` rows of the verified main-scan
-batches `b000`..`b010` plus 20 halters from a random sample of the list, one machine in both; table generated on 2026-11-30).
-The table will be regenerated from all `HALT` rows once the scan has finished.
+Machines of the BB(7) holdout list that halt: `halters.tsv`, 6,009 machines: every `HALT` row of the finished
+main scan (all 127 batches, at most 2^30 steps) plus 20 halters from a random sample of the list simulated before
+the scan (table generated on 2026-12-02).
 
 These are **not** Coq-checked. The evidence is that independent simulators agree on the exact step count:
 the decider (`gpulin`, cross-checked bit for bit by `linref3`) reports the step, and `tools/hcanon.c` (which also
