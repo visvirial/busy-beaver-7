@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# export_results.sh: copy finished, fully proven BusyCoq proof files from the compute hosts into this repository
-# (coq/proofs/<shard>/, certs/<shard>.tsv, the STATUS section of README.md) and check the result.
+# export_results.sh: export the certificates of the machines proven on the compute hosts into this repository
+# (certs/<shard>.tsv, the STATUS section of README.md), regenerate coq/proofs/ from certs/ for the bitpack checker
+# (scripts/gen_bitpack.py) and check the result.
 # Maintainer tool: it needs ssh access to the compute hosts and is not needed to check the proofs.
+# The compute hosts proved every machine with busycoq's TC.v (decide_TC_spec); a certificate row is exported only
+# after that proof was accepted there. Their proof files are not copied: the repository's proofs are a pure function
+# of certs/ and are checked again by scripts/build.sh / the verify workflow.
 #
 # usage: scripts/export_results.sh --cache DIR --src SSH_HOST:BASE --host SSH_HOST:BASE [--host ...]
 #                                  [--forbid REGEX ...] [--final] [--no-fetch]
@@ -14,10 +18,11 @@
 #   --final            the verification run has finished (STATUS no longer says "in progress")
 #   --no-fetch         use the cache as it is
 # Only ssh/scp-style reads are made on the hosts (ssh + tar to stdout); nothing there is modified.
-# A file is exported only if its .idx exists on the host (the worker writes it last) and every lemma of the .idx has
+# A host file counts only if its .idx exists on the host (the worker writes it last) and every lemma of the .idx has
 # a PROVEN row in results/<file>.tsv with the same TM, kind, T, P and n0. Files with a failed lemma are skipped:
 # their remaining and failed lemmas are proven again in other files (<file>_rN, <file>_FB<time>).
-# The exported tree is rebuilt from the cache on every run (deterministic), then scripts/check_sources.py runs.
+# certs/ is rebuilt from the cache on every run (deterministic), coq/proofs/ is rendered from it by
+# scripts/gen_bitpack.py, then scripts/check_sources.py runs.
 # Exit status: 0 = exported and checked, 1 = a check failed (the working tree may then contain the failed export;
 # do not commit it), 3 = a host could not be read (nothing in the repository was changed; try again later).
 set -euo pipefail
@@ -112,24 +117,18 @@ for i in range(1, NH + 1):
             skipped += 1; continue
         if not re.match(r'^[br]\d{3}_', name):
             bad.append('unexpected file name %s' % name); continue
-        v = gzip.open(os.path.join(d, 'done', name + '.v.gz')).read()
+        v = gzip.open(os.path.join(d, 'done', name + '.v.gz')).read()   # read only to detect host disagreement
         if name in files:
             if files[name] != (idx, v):
                 bad.append('file %s differs between hosts' % name)
             continue
         files[name] = (idx, v)
-# rebuild the exported tree
-for p in glob.glob(os.path.join(ROOT, 'coq', 'proofs', '*')):
-    if os.path.isdir(p) and re.match(r'^[br]\d{3}$', os.path.basename(p)):
-        shutil.rmtree(p)
+# rebuild certs/ (coq/proofs/ is rendered from it afterwards by scripts/gen_bitpack.py)
 for p in glob.glob(os.path.join(ROOT, 'certs', '*.tsv')):
     os.remove(p)
 certs = collections.defaultdict(list); claimed = {}; kinds = collections.Counter(); proven_lab = collections.Counter()
 for name in sorted(files):
     idx, v = files[name]; shard = name[:4]
-    os.makedirs(os.path.join(ROOT, 'coq', 'proofs', shard), exist_ok=True)
-    open(os.path.join(ROOT, 'coq', 'proofs', shard, name + '.v'), 'wb').write(v)
-    open(os.path.join(ROOT, 'coq', 'proofs', shard, name + '.idx'), 'w').write(idx)
     for x in (l.split('\t') for l in idx.splitlines()):
         i, tm, k, T, P, n0 = x
         if tm in claimed:
@@ -143,11 +142,15 @@ for name in sorted(files):
         if {'TC': 'TC', 'CYCLER': 'CYC'}[kind] != k: bad.append('kind mismatch %s' % tm)
         if (kind == 'CYCLER') != (dd == '0'): bad.append('d inconsistent with kind: %s' % tm)
         if P != p: bad.append('period mismatch %s: idx %s gpulin %s' % (tm, P, p))
+        # file/lemma: the host file for now; scripts/gen_bitpack.py replaces them with the rendered file and lemma
         certs[shard].append('\t'.join((tm, kind, t0, p, dd, L, R, T, n0, shard + '/' + name, 'nh_' + i)))
         kinds[kind] += 1; proven_lab[lab] += 1
 for shard, rows in certs.items():
     with open(os.path.join(ROOT, 'certs', shard + '.tsv'), 'w') as f:
         f.write('tm\tkind\tt0\tp\td\tL\tR\tT\tn0\tfile\tlemma\n' + ''.join(r + '\n' for r in rows))
+sys.path.insert(0, os.path.join(ROOT, 'scripts'))
+import gen_bitpack
+rendered, _, _ = gen_bitpack.plan(ROOT, bad)
 complete = sorted(l for l in label_rows if proven_lab[l] == label_rows[l])
 partial = sorted(l for l in label_rows if 0 < proven_lab[l] < label_rows[l])
 waiting = sorted(l for l in label_rows if proven_lab[l] == 0)
@@ -168,15 +171,17 @@ body = [
     '| translated cyclers proven (`TC`) | %d |' % kinds['TC'],
     '| cyclers proven (`CYCLER`) | %d |' % kinds['CYCLER'],
     '| lemmas in total | %d |' % (kinds['TC'] + kinds['CYCLER']),
-    '| proof files | %d |' % len(files),
+    '| proof files (bitpack checker) | %d |' % len(rendered),
     '| shards handed to Coq so far | %d (%d TC/CYCLER machines) |' % (len(label_rows), sum(label_rows.values())),
     '| shards complete (every TC/CYCLER machine proven) | %d%s |' % (len(complete), (' (' + rng(complete) + ')') if complete else ''),
     '| shards partially exported | %d%s |' % (len(partial), (' (' + rng(partial) + ')') if partial else ''),
     '| shards with nothing exported yet | %d |' % len(waiting),
     '| halting holdouts listed in [halters/](halters/) (not Coq-checked) | %d |' % nh,
     '',
-    'A proof file is exported only after every lemma in it was accepted (`PROVEN`). Machines whose first attempt '
-    'failed are proven again in later files (`_rN`, `_FB<time>`), so a shard can stay partial for a while.',
+    'A machine is listed in `certs/` only after its lemma was accepted by Coq on the compute hosts (busycoq `TC.v`, '
+    '`PROVEN`); the proof files in `coq/proofs/` are then rendered from `certs/` for the bitpack checker '
+    '(`scripts/gen_bitpack.py`) and checked again (see Continuous verification). Machines whose first attempt failed '
+    'on the hosts are proven again later, so a shard can stay partial for a while.',
 ]
 readme = os.path.join(ROOT, 'README.md'); txt = open(readme).read()
 B, E = '<!-- STATUS:BEGIN -->', '<!-- STATUS:END -->'
@@ -190,13 +195,15 @@ else:
     new = '\n' + '\n'.join(body) + '\n\nLast update: %s UTC\n' % date
     open(readme, 'w').write(txt[:txt.index(B) + len(B)] + new + txt[txt.index(E):])
 open(os.path.join(CACHE, 'hostnames'), 'w').write(''.join(h + '\n' for h in sorted(hostnames) if h))
-print('export_results.sh: files %d (skipped with a non-PROVEN lemma: %d), TC %d, CYCLER %d, shards complete %d partial %d'
-      % (len(files), skipped, kinds['TC'], kinds['CYCLER'], len(complete), len(partial)))
-print('EXPORT lemmas=%d files=%d' % (kinds['TC'] + kinds['CYCLER'], len(files)))
+print('export_results.sh: host files %d (skipped with a non-PROVEN lemma: %d), TC %d, CYCLER %d, shards complete %d '
+      'partial %d, bitpack proof files %d' % (len(files), skipped, kinds['TC'], kinds['CYCLER'], len(complete),
+                                              len(partial), len(rendered)))
+print('EXPORT lemmas=%d files=%d' % (kinds['TC'] + kinds['CYCLER'], len(rendered)))
 for b in bad[:50]:
     print('PROBLEM', b)
 sys.exit(1 if bad else 0)
 PY
+python3 "$ROOT/scripts/gen_bitpack.py" || die "scripts/gen_bitpack.py failed"
 
 # 3. no private host names or paths anywhere in the tree (outside .git, the submodule and _build)
 pats=("${FORBID[@]}")

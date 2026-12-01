@@ -1,10 +1,11 @@
 # verify: incremental full verification of every proof file with Coq 8.20.1 (coqorg/coq image).
 #
-# A proof file is verified once per verification key (scripts/ci/ledger.py: sha256 over the .v, the .idx, the three
-# framework files, the pinned busycoq commit and the Coq version). Verified keys are kept in a ledger, stored both in
+# A proof file is verified once per verification key (scripts/ci/ledger.py: sha256 over the .v, the six framework
+# files, the pinned busycoq commit and the Coq version). Verified keys are kept in a ledger, stored both in
 # the Actions cache and on the branch ci-verified (verified/ledger.tsv, verified/summary.md); main is never written.
 #   plan    pending = all proof files minus the ledger, bin-packed into <= 200 jobs of <= 5 h estimated each
-#           (cost T+2P iterations per TC lemma, T+n0 per cycler, at a conservative 1.5e6 it/s per core, 4 cores)
+#           (cost = estimated compile time on the reference machine from the certificate rows, scripts/gen_bitpack.py:
+#           0.29 s + T/1.15e8 + P/6.8e7 per lemma + 0.7 s per file, times a runner factor (default 2.0), 4 cores)
 #   verify  one matrix job per bin: compile 4 files in parallel, check every log with check_log.py, upload the
 #           newly verified keys (also on timeout)
 #   merge   append the uploaded keys to the ledger, save it, commit it to ci-verified, write the summary;
@@ -19,9 +20,9 @@ on:
       max_jobs:
         description: 'maximum number of matrix jobs'
         default: '200'
-      rate:
-        description: 'assumed Coq speed per core (iterations/s) for planning'
-        default: '1.5e6'
+      factor:
+        description: 'runner seconds per reference second (see the measured value in verified/summary.md)'
+        default: '2.0'
   workflow_run:
     workflows: [ci]
     types: [completed]
@@ -74,7 +75,7 @@ jobs:
         env:
           COQ_VERSION: ${{ steps.coq.outputs.version }}
           MAX_JOBS: ${{ inputs.max_jobs || '200' }}
-          RATE: ${{ inputs.rate || '1.5e6' }}
+          FACTOR: ${{ inputs.factor || '2.0' }}
         run: |
           mkdir -p plan
           if git fetch -q --depth 1 origin ci-verified; then
@@ -83,7 +84,7 @@ jobs:
           python3 scripts/ci/ledger.py union plan/ledger-base.tsv ledger-cache/ledger.tsv plan/ledger-branch.tsv
           python3 scripts/ci/ledger.py keys --coq-version "$COQ_VERSION" > plan/keys.tsv
           python3 scripts/ci/ledger.py plan --ledger plan/ledger-base.tsv --coq-version "$COQ_VERSION" \
-            --out plan/plan.json --max-jobs "$MAX_JOBS" --rate "$RATE" --cores 4 --job-hours 5
+            --out plan/plan.json --max-jobs "$MAX_JOBS" --factor "$FACTOR" --cores 4 --job-hours 5
 
       - uses: actions/upload-artifact@v4
         if: steps.plan.outputs.pending != '0'
@@ -137,7 +138,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: _build/lib
-          key: lib-${{ steps.coq.outputs.slug }}-${{ steps.coq.outputs.busycoq }}-${{ hashFiles('coq/framework/*.v', 'scripts/build.sh') }}
+          key: lib-${{ steps.coq.outputs.slug }}-${{ steps.coq.outputs.busycoq }}-${{ hashFiles('coq/framework/*.v', 'tools/gen_chunk.py', 'scripts/build.sh') }}
 
       - name: Build busycoq dependencies and the framework
         run: scripts/build.sh -j 4 --reuse-lib --framework-only

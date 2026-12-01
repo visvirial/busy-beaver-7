@@ -3,26 +3,34 @@
 (.github/workflows/verify.yml). Needs only python3 and git; Coq is only asked for its version string.
 
 Verification key of a proof file coq/proofs/<shard>/<file>.v: sha256 of the text
-    bb7-verify-key v1
+    bb7-verify-key v2
     proof <sha256 of the .v>
-    index <sha256 of the .idx>
     BB72.v <sha256>
     Individual72.v <sha256>
     TC72.v <sha256>
+    Chunk.v <sha256>
+    BP.v <sha256>
+    BPTC.v <sha256>
     busycoq <commit pinned by the busycoq submodule (git ls-tree HEAD busycoq)>
     coq <first line of `coqc --print-version`>
-(one item per line, each line ending in a newline). A file whose key is in the ledger was compiled by that exact
-Coq on exactly these sources and passed scripts/check_log.py; any change of any input gives a new key.
+(one item per line, each line ending in a newline; the framework files are those of coq/framework/). A file whose
+key is in the ledger was compiled by that exact Coq on exactly these sources and passed scripts/check_log.py; any
+change of any input gives a new key. (v1 keys, used with busycoq's TC.v proofs until 2026-12, also hashed a .idx
+file and only the first three framework files; no v2 key equals a v1 key.)
+
+Cost of a file: its estimated compile time on the reference machine in milliseconds, from the certificate rows
+(scripts/gen_bitpack.py: est_bp per lemma + 0.7 s per file). The planner multiplies it by --factor (runner seconds
+per reference second; the merge summary reports the measured ratio).
 
 Ledger (verified/ledger.tsv on branch ci-verified): header line, then one row per verified key:
     key  file  lemmas  seconds  date  run
 (file = <shard>/<file> under coq/proofs without .v; seconds = coqc wall time of that file on one core).
 
 usage:
-  ledger.py keys --coq-version V [--root R]                     -> TSV: file key lemmas cost (T+2P, T+n0 for CYC)
+  ledger.py keys --coq-version V [--root R]                     -> TSV: file key lemmas cost (reference ms)
   ledger.py union OUT IN...                                     -> merged ledger (missing inputs are ignored)
   ledger.py plan --ledger L --coq-version V --out PLAN.json [--max-jobs 200] [--job-hours 5] [--min-job-hours 1]
-                 [--rate 1.5e6] [--cores 4]                     -> writes PLAN.json, prints GitHub outputs
+                 [--factor 2.0] [--cores 4]                     -> writes PLAN.json, prints GitHub outputs
   ledger.py job PLAN.json ID [--timeout]                        -> the proof file paths of matrix job ID
                                                                    (or its per-file time limit in seconds)
   ledger.py collect --keys KEYS --summary SUMMARY.tsv --run RUN --out DIR
@@ -33,7 +41,7 @@ usage:
 import argparse, collections, datetime, glob, hashlib, json, os, subprocess, sys
 
 ROOT_DEFAULT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-FRAMEWORK = ('BB72.v', 'Individual72.v', 'TC72.v')
+FRAMEWORK = ('BB72.v', 'Individual72.v', 'TC72.v', 'Chunk.v', 'BP.v', 'BPTC.v')
 HEADER = 'key\tfile\tlemmas\tseconds\tdate\trun\n'
 
 
@@ -53,18 +61,21 @@ def keys(root, coq_version):
     """[(file, key, lemmas, cost)] for every proof file, sorted by file."""
     fw = ''.join('%s %s\n' % (f, sha(os.path.join(root, 'coq', 'framework', f))) for f in FRAMEWORK)
     tail = fw + 'busycoq %s\ncoq %s\n' % (busycoq_commit(root), coq_version.strip().split('\n')[0])
+    sys.path.insert(0, os.path.join(root, 'scripts'))
+    import gen_bitpack
+    bad = []
+    _, _, ests = gen_bitpack.plan(root, bad)
+    if bad:
+        sys.exit('ledger.py: certs/ is inconsistent (run scripts/check_sources.py): %s' % bad[0])
     res = []
     base = os.path.join(root, 'coq', 'proofs')
     for v in sorted(glob.glob(os.path.join(base, '**', '*.v'), recursive=True)):
-        idx = v[:-2] + '.idx'
-        text = 'bb7-verify-key v1\nproof %s\nindex %s\n' % (sha(v), sha(idx)) + tail
-        cost = n = 0
-        for l in open(idx):
-            x = l.rstrip('\n').split('\t')
-            T, P, n0 = int(x[3]), int(x[4]), int(x[5])
-            cost += T + 2 * P if x[2] == 'TC' else T + n0
-            n += 1
-        res.append((os.path.relpath(v, base)[:-2], hashlib.sha256(text.encode()).hexdigest(), n, cost))
+        rel = os.path.relpath(v, base)[:-2]
+        if rel not in ests:
+            sys.exit('ledger.py: %s is not rendered from certs/ (run scripts/check_sources.py)' % rel)
+        text = 'bb7-verify-key v2\nproof %s\n' % sha(v) + tail
+        n = open(v).read().count('\nLemma ')
+        res.append((rel, hashlib.sha256(text.encode()).hexdigest(), n, int(round(ests[rel][1] * 1000))))
     return res
 
 
@@ -134,7 +145,7 @@ def cmd_plan(a):
     allk = keys(a.root, a.coq_version)
     pending = [r for r in allk if r[1] not in led]
     # budget per job: spread the work over up to max_jobs jobs, at least min_job_hours, at most job_hours each
-    est = lambda c: c / a.rate                                    # seconds on one core
+    est = lambda c: c / 1000.0 * a.factor                         # seconds on one runner core
     total = sum(est(r[3]) for r in pending)
     cap = a.job_hours * 3600
     pending.sort(key=lambda r: -r[3])
@@ -145,15 +156,15 @@ def cmd_plan(a):
         if not deferred or target >= cap:
             break
         target = min(cap, target * 1.25)
-    plan = {'coq_version': a.coq_version, 'rate': a.rate, 'cores': a.cores, 'target_s': target,
+    plan = {'coq_version': a.coq_version, 'factor': a.factor, 'cores': a.cores, 'target_s': target,
             'files_total': len(allk), 'lemmas_total': sum(r[2] for r in allk),
             'files_pending': len(pending), 'files_deferred': [r[0] for r in deferred],
             'jobs': [{'id': i, 'est_s': round(max(j['slots'])), 'max_file_s': round(j['max_file_s']),
                       'files': sorted(j['files'])} for i, j in enumerate(jobs)]}
     json.dump(plan, open(a.out, 'w'), indent=1)
-    msg = ('plan: %d files (%d lemmas), %d in the ledger, %d pending (%.1f core-hours at %.2g it/s), '
+    msg = ('plan: %d files (%d lemmas), %d in the ledger, %d pending (%.1f runner core-hours at factor %.2g), '
            '%d jobs (target %.0f min), %d deferred to a later run'
-           % (len(allk), plan['lemmas_total'], len(allk) - len(pending), len(pending), total / 3600, a.rate,
+           % (len(allk), plan['lemmas_total'], len(allk) - len(pending), len(pending), total / 3600, a.factor,
               len(jobs), target / 60, len(deferred)))
     print(msg, file=sys.stderr)
     s = os.environ.get('GITHUB_STEP_SUMMARY')
@@ -233,9 +244,9 @@ def cmd_merge(a):
           '| lemmas | %d | %d |' % (sum(r[2] for r in vf), sum(r[2] for r in allk)), '',
           'This run: %d files newly verified, %d failed, %d timed out or not started, %d not reported, %d deferred.'
           % (new, len(fails), len(tmo), len(missing), len(plan['files_deferred']))]
-    if secs:
-        md += ['', 'Measured speed this run: %.3g iterations/s per core (cost T+2P resp. T+n0 over coqc wall time; '
-               '%d files, %.1f core-hours).' % (cost / secs, nrate, secs / 3600)]
+    if secs and cost:
+        md += ['', 'Measured speed this run: runner time / reference estimate = %.2f (the planner factor; '
+               '%d files, %.1f core-hours).' % (secs / (cost / 1000.0), nrate, secs / 3600)]
     if fails:
         md += ['', '## Failed (not added to the ledger)', ''] + ['- `%s`: %s' % (o[0], o[3]) for o in fails]
     if tmo:
@@ -259,7 +270,7 @@ def main():
     p = sp.add_parser('plan'); p.add_argument('--ledger'); p.add_argument('--coq-version', required=True)
     p.add_argument('--out', required=True); p.add_argument('--max-jobs', type=int, default=200)
     p.add_argument('--job-hours', type=float, default=5.0); p.add_argument('--min-job-hours', type=float, default=1.0)
-    p.add_argument('--rate', type=float, default=1.5e6); p.add_argument('--cores', type=int, default=4)
+    p.add_argument('--factor', type=float, default=2.0); p.add_argument('--cores', type=int, default=4)
     p = sp.add_parser('job'); p.add_argument('plan'); p.add_argument('id', type=int)
     p.add_argument('--timeout', action='store_true', help='print the per-file time limit instead of the files')
     p = sp.add_parser('collect'); p.add_argument('--keys', required=True); p.add_argument('--summary', required=True)

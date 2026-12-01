@@ -1,6 +1,6 @@
 # ci: quick checks on every push and pull request (a few minutes).
 #   - repository audit (scripts/check_sources.py) and a scan for private paths / host names
-#   - busycoq dependencies + 7-state framework built with Coq 8.20.1 (official coqorg/coq image)
+#   - busycoq dependencies + 7-state framework + bitpack checker built with Coq 8.20.1 (official coqorg/coq image)
 #   - a small pseudo-random sample of lemmas (seeded by the commit SHA) compiled and checked with check_log.py
 # The full, incremental verification of every proof file is verify.yml.
 name: ci
@@ -44,13 +44,13 @@ jobs:
           "$bin/coqc" --print-version
           echo "busycoq at $(git -C busycoq rev-parse HEAD)"
 
-      - name: Repository audit (check_sources.py)
+      - name: Repository audit (check_sources.py: proofs == gen_bitpack.py rendering of certs/)
         run: python3 scripts/check_sources.py .
 
       - name: No private paths or host names
         run: scripts/ci/check_private.sh .
 
-      - name: Build busycoq dependencies and the framework (BB72, Individual72, TC72)
+      - name: Build busycoq dependencies and the framework (BB72, Individual72, TC72, Chunk, BP, BPTC)
         run: scripts/build.sh -j 4 --framework-only
 
       - name: Compile a sample of lemmas

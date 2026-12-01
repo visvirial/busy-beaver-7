@@ -1,64 +1,68 @@
 #!/usr/bin/env python3
 """check_sources.py [ROOT]: offline consistency check of coq/proofs and certs (no Coq needed).
 
-For every coq/proofs/<shard>/<file>.v:
-  - <file>.idx must exist, and the .v must be byte-identical to tools/gen_coq.render(<file>.idx), i.e. every
-    lemma states exactly ~halts (TM_from_str "<TM of the index row>") c0 with the budget of the index row;
-  - no TM may be claimed twice (across all files).
-If certs/*.tsv exist: every TC/CYCLER certificate row must have exactly one lemma, with the matching kind
-(TC/TC, CYCLER/CYC), and every lemma must have a certificate row.
+The proof files are a pure function of certs/ (scripts/gen_bitpack.py). This check requires:
+  - every certificate row is well formed (7-state TM, kind TC with d != 0 or CYCLER with d = 0, p > 0, T > 0, ...)
+    and no TM has two rows;
+  - coq/proofs/<shard>/ contains exactly the files gen_bitpack.py renders from certs/, byte for byte (so every
+    certificate row has exactly one lemma  ~halts (TM_from_str "<tm>") c0  with that row's hints, and there is no
+    other lemma or file);
+  - the file and lemma columns of certs/ name that lemma;
+  - independently of the rendering, the lemma statements found in coq/proofs are about distinct TMs, each with a
+    certificate row of the matching kind that names this file and lemma, and every row has such a lemma.
 Exit 0 only if no problem is found."""
-import glob, os, sys
+import glob, os, re, sys
 
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), '..'))
-sys.path.insert(0, os.path.join(ROOT, 'tools'))
-import gen_coq  # noqa: E402
+sys.path.insert(0, os.path.join(ROOT, 'scripts'))
+import gen_bitpack  # noqa: E402
+
+LEMMA = re.compile(r'^Lemma (nh_\d+): ~halts \(TM_from_str "([^"]*)"\) c0\.\n(Proof\..*)$', re.M)
 
 
 def main():
-    bad = []; claimed = {}; nfiles = 0
-    for v in sorted(glob.glob(os.path.join(ROOT, 'coq', 'proofs', '**', '*.v'), recursive=True)):
-        nfiles += 1
-        idx = v[:-2] + '.idx'
-        if not os.path.exists(idx):
-            bad.append('no index for %s' % v); continue
-        rows = []
-        for l in open(idx):
+    bad = []
+    files, certs, _ = gen_bitpack.plan(ROOT, bad)
+    disk = gen_bitpack.on_disk(ROOT)
+    for rel, p in disk.items():
+        if rel not in files:
+            bad.append('unexpected file coq/proofs/%s' % rel)
+        elif open(p).read() != files[rel]:
+            bad.append('coq/proofs/%s differs from the scripts/gen_bitpack.py rendering of certs/' % rel)
+    for rel in files:
+        if rel not in disk:
+            bad.append('missing file coq/proofs/%s' % rel)
+    for shard, text in certs.items():
+        if open(os.path.join(ROOT, 'certs', shard + '.tsv')).read() != text:
+            bad.append('certs/%s.tsv: file/lemma columns or row order differ from the rendering' % shard)
+    # independent cross-check: the lemmas found in the files vs. the certificate rows
+    cert = {}
+    for f in sorted(glob.glob(os.path.join(ROOT, 'certs', '*.tsv'))):
+        for l in open(f):
             x = l.rstrip('\n').split('\t')
-            rows.append((x[2], x[1], int(x[3]), int(x[4]), int(x[5])))
-        try:
-            ok = open(v).read() == gen_coq.render(rows)
-        except ValueError as e:
-            ok = False; bad.append('%s: %s' % (v, e))
-        if not ok:
-            bad.append('source differs from gen_coq.render(index): %s' % v); continue
-        for i, r in enumerate(rows, 1):
-            if r[1] in claimed:
-                bad.append('TM claimed twice: %s (%s, %s)' % (r[1], claimed[r[1]][0], v))
-            claimed[r[1]] = (v, r[0])
-    certs = sorted(glob.glob(os.path.join(ROOT, 'certs', '*.tsv')))
-    ncert = 0
-    if certs:
-        kmap = {'TC': 'TC', 'CYCLER': 'CYC'}; seen = set()
-        for f in certs:
-            for l in open(f):
-                if not l.strip() or l.startswith('#') or l.startswith('tm\t'):
-                    continue
-                x = l.rstrip('\n').split('\t'); tm, kind = x[0], x[1]; ncert += 1
-                if tm in seen:
-                    bad.append('duplicate certificate %s' % tm)
-                seen.add(tm)
-                if kind not in kmap:
-                    bad.append('unknown kind %s for %s' % (kind, tm))
-                elif tm not in claimed:
-                    bad.append('certificate without lemma: %s' % tm)
-                elif claimed[tm][1] != kmap[kind]:
-                    bad.append('kind mismatch %s: cert %s, lemma %s' % (tm, kind, claimed[tm][1]))
-        for tm in claimed:
-            if tm not in seen:
-                bad.append('lemma without certificate: %s' % tm)
+            if x[0] != 'tm' and len(x) == 11:
+                cert[x[0]] = (x[1], x[9], x[10])
+    claimed = {}
+    for rel, p in disk.items():
+        if not rel.endswith('.v'):
+            continue
+        for name, tm, proof in LEMMA.findall(open(p).read()):
+            kind = 'CYCLER' if ('bp_CY2_spec' in proof or 'N.to_nat' in proof) else 'TC'
+            if tm in claimed:
+                bad.append('TM claimed twice: %s (%s, %s)' % (tm, claimed[tm], rel))
+            claimed[tm] = rel
+            c = cert.get(tm)
+            if c is None:
+                bad.append('lemma without certificate: %s (%s)' % (tm, rel))
+            elif c[0] != kind:
+                bad.append('kind mismatch %s: cert %s, lemma %s' % (tm, c[0], kind))
+            elif (c[1] + '.v', c[2]) != (rel, name):
+                bad.append('certificate of %s names %s %s, the lemma is %s %s' % (tm, c[1], c[2], rel, name))
+    for tm in cert:
+        if tm not in claimed:
+            bad.append('certificate without lemma: %s' % tm)
     print('check_sources: %d proof files, %d lemmas, %d certificate rows, %d problems' %
-          (nfiles, len(claimed), ncert, len(bad)))
+          (len([r for r in disk if r.endswith('.v')]), len(claimed), len(cert), len(bad)))
     for b in bad[:100]:
         print('PROBLEM', b)
     sys.exit(1 if bad else 0)
