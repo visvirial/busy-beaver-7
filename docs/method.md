@@ -45,11 +45,12 @@ Then the same `p`-step segment repeats forever, so the machine never halts.
 
 ## 2. Coq certificate
 
-The machines were first proven on the compute hosts with busycoq's `TC.v` decider (this section). The proof files
-in this repository are then rendered from the certificate rows for the faster **bitpack checker**
-(`coq/framework/BPTC.v`, see section 2a), which takes the same budget `T` and reaches the same configuration.
+The proofs of this repository use the **bitpack checker** (`coq/framework/BPTC.v`, section 2a). Its budget `T` is
+the budget of busycoq's `TC.v` decider (this section): the bitpack checker reaches exactly the configuration that
+`TC.v` reaches after `T` iterations and falls back to `TC.v`'s own checks. An earlier run on the compute hosts
+proved 105,985 of the machines with `TC.v` alone before it was replaced (git history up to commit `163e2d5`).
 
-The compute hosts did not use the gpulin certificate. They use busycoq's `TC.v` decider, instantiated for 7 states
+`TC.v` does not use the gpulin certificate. It is busycoq's decider, instantiated for 7 states
 (`TC72 := TC BB72`), whose soundness theorem is
 
 ```coq
@@ -68,9 +69,10 @@ one record event when the head enters an unvisited cell), then
 
 Budget for translated cyclers (`tools/tcplan.c`): `T_min`, the first record event at which `check_TC`
 succeeds, found by an exact C emulation of `TC_state` and `check_TC`. If Coq rejects `T_min` (for example
-because Coq's segment hash and the emulation's hash disagree), or `tcplan` finds none, the file is re-run with
-the conservative `T_m1 = t0 + 3p + span + 1000` (at least two full record periods after `t0`, plus one record
+because Coq's segment hash and the emulation's hash disagree), or `tcplan` finds none, the conservative
+`T_m1 = t0 + 3p + span + 1000` is used instead (at least two full record periods after `t0`, plus one record
 event per visited cell). A wrong budget can only make `Qed` fail; it cannot make a false lemma.
+`scripts/make_certs.py` applies this rule to the gpulin rows of every shard and writes `certs/`.
 
 The boolean is checked with `vm_cast_no_check (eq_refl true)`: the kernel re-checks the conversion
 `decide_TC ... = true` at `Qed` with the VM. Assumptions are only the `PrimInt63` primitives and
@@ -99,22 +101,22 @@ Details: coq/framework/README.md.
      certificate; a single `BAD` stops the run;
    - `hsim` (independent simulator) re-runs every `HALT` claim and must halt at exactly the same step;
    - the output must list the input machines in input order.
-3. **Coq on the compute hosts**: `tcplan` -> `gen_coq.py` -> `coqc` (busycoq `TC.v`) for every `TC`/`CYCLER`
-   machine. A lemma counts as proven only if `Qed` succeeds and its `Print Assumptions` block contains only the
-   allowed assumptions; the compiled source must be byte-identical to `gen_coq.render(index)`. Only then is the
-   certificate row exported to `certs/`.
+3. **Certificates**: `tcplan` computes the budget of every `TC` row; `scripts/make_certs.py` writes `certs/` for
+   every `TC`/`CYCLER` machine of the final scan result (it checks that the rows are exactly the `TC`/`CYCLER`
+   rows of the final result list and that `tcplan` confirms each certificate's `t0`, `p`, `d` and span).
 3a. **Coq in this repository**: `scripts/gen_bitpack.py` renders `coq/proofs/` from `certs/` for the bitpack
-   checker; `scripts/build.sh` (locally) and the `verify` workflow compile every file and check every log with
-   `scripts/check_log.py`.
-4. **Audit** (`tools/audit.py`, then `scripts/check_sources.py` for this repository): every `TC`/`CYCLER`
-   machine of the scan has a proven lemma, every lemma is about a machine of the scan with the right kind,
-   no source was altered.
+   checker; `scripts/build.sh` (locally, before the commit) and the `verify` workflow compile every file and check
+   every log with `scripts/check_log.py`.
+4. **Audit** (`scripts/check_sources.py`, and before the commit a comparison of the compiled lemmas with the
+   final result list): every `TC`/`CYCLER` machine of the scan has exactly one lemma, every lemma is about a
+   machine of the scan with the right kind, no source was altered.
 
-Only step 3a matters for the non-halting claims of this repository (step 3 is an earlier, independent check with
-busycoq's own decider); steps 1-2 explain where the machines come from, and halting
-machines (not Coq-checked) rely on step 2.
+Only step 3a matters for the non-halting claims of this repository; steps 1-3 explain where the machines and
+the hints come from, and halting machines (not Coq-checked) rely on step 2. (Until December 2026 step 3 was a
+`TC.v` run on the compute hosts, `tcplan` -> `tools/gen_coq.py` -> `coqc`, and only machines proven there were
+exported; that run proved 105,985 machines before it was replaced.)
 
-Validation on the first two batches: 3,678 machines (3,674 TC + 4 cyclers), all proven in 176 files, every
+Validation of the earlier `TC.v` run on the first two batches: 3,678 machines (3,674 TC + 4 cyclers), all proven in 176 files, every
 assumption block within the allowlist, `TM_to_str (TM_from_str s) = s` proven for all 3,678 strings.
 Current and final numbers: see the Status section of the top-level README.
 

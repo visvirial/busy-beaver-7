@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # check_private.sh [ROOT]: fail if the tracked files (outside the busycoq submodule) contain an absolute home or
 # mount path, a private host name (*.lan, *.local, *.home, *.internal, *.localdomain) or a private IPv4 address.
-# The patterns are generic on purpose; the maintainer's export (scripts/export_results.sh --forbid) adds its own.
+# The patterns are generic on purpose; maintainers may scan for their own private names in addition.
 set -euo pipefail
 ROOT=${1:-$(cd "$(dirname "$0")/../.." && pwd)}
 cd "$ROOT"

@@ -1,9 +1,10 @@
 # Certificates
 
-Filled while the verification run progresses (`scripts/export_results.sh`); a row is added only after the machine's
-lemma was accepted by Coq on the compute hosts (busycoq's `TC.v`). The proof files in `coq/proofs/` are rendered from
-these rows by `scripts/gen_bitpack.py`, which also writes the `file` and `lemma` columns. Rows are sorted by file and
-lemma.
+Built by `scripts/make_certs.py` from the gpulin result rows (`TC` and `CYCLER`) of every shard of the final scan
+and the `tools/tcplan.c` budgets: one row per machine, all 233,138 `TC`/`CYCLER` machines of the scan. The proof
+files in `coq/proofs/` are rendered from these rows by `scripts/gen_bitpack.py`, which also writes the `file` and
+`lemma` columns. Rows are sorted by file and lemma. (Until December 2026 a row was added only after the machine's
+`TC.v` lemma had been accepted on the compute hosts; see the git history up to commit `163e2d5`.)
 
 One file per shard, `certs/<shard>.tsv`, tab-separated, with a header line `tm kind t0 p d L R T n0 file lemma`:
 
@@ -15,7 +16,7 @@ One file per shard, `certs/<shard>.tsv`, tab-separated, with a header line `tm k
 | `p` | period in steps (`p > 0`) |
 | `d` | head shift per period (`0` for cyclers) |
 | `L`, `R` | leftmost / rightmost visited cell at detection (head starts at 0); span = `R - L + 1` |
-| `T` | Coq iteration budget: the number of busycoq `TC_state` iterations before the period check (`tools/tcplan.c` or the fallback `t0 + 3p + span + 1000` for TC; `t0 + p + span + 1000` for cyclers); the bitpack checker reaches exactly the same configuration |
+| `T` | Coq iteration budget: the number of busycoq `TC_state` iterations before the period check (TC: `T_min` of `tools/tcplan.c`, or the fallback `T_m1 = t0 + 3p + span + 1000`; cyclers: `t0 + p + span + 1000`); the bitpack checker reaches exactly the same configuration |
 | `n0` | cyclers: `p + 1`, the length of the `find_cycle` search after `T` iterations (used when `p <= 4096`); `0` for TC |
 | `file` | proof file, `<shard>/<file>` under `coq/proofs/` (without `.v`), written by `scripts/gen_bitpack.py` |
 | `lemma` | lemma name in that file (`nh_<i>`), written by `scripts/gen_bitpack.py` |
