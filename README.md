@@ -187,3 +187,8 @@ This repository is released under the MIT License, see [LICENSE](LICENSE).
 `verify/Individual62.v`, and `TC72.v` instantiates busycoq's `TC.v`; busycoq is MIT-licensed, and its license
 text is included verbatim in [LICENSES/busycoq-MIT.txt](LICENSES/busycoq-MIT.txt), which applies to those derived
 parts. busycoq itself is used as a git submodule and is not redistributed here.
+
+The three framework files have been proposed for inclusion in busycoq as
+[ccz181078/busycoq#126](https://github.com/ccz181078/busycoq/pull/126) (same content, without the license header).
+If it is merged, `coq/framework/` will be replaced by the upstream files and the busycoq submodule pin will be moved
+to the merge commit; the proof files themselves will not change.
