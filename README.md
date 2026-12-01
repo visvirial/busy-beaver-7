@@ -20,13 +20,13 @@ Run state: **in progress**: the Coq verification run is still running; this sect
 
 | | count |
 |---|---|
-| translated cyclers proven (`TC`) | 66419 |
+| translated cyclers proven (`TC`) | 67438 |
 | cyclers proven (`CYCLER`) | 82 |
-| lemmas in total | 66501 |
-| proof files | 2740 |
-| shards handed to Coq so far | 53 (94658 TC/CYCLER machines) |
+| lemmas in total | 67520 |
+| proof files | 2769 |
+| shards handed to Coq so far | 54 (96357 TC/CYCLER machines) |
 | shards complete (every TC/CYCLER machine proven) | 27 (b000, b001, b002 ... b118, b126) |
-| shards partially exported | 15 (b024, b025, b026 ... b113, b116) |
+| shards partially exported | 16 (b024, b025, b026 ... b113, b116) |
 | shards with nothing exported yet | 11 |
 | halting holdouts listed in [halters/](halters/) (not Coq-checked) | 547 |
 
