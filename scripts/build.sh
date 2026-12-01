@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# build.sh: compile the BusyCoq dependencies, the 7-state framework and every proof file, and check that
-# every Print Assumptions block lists only the allowed axioms.
+# build.sh: compile the BusyCoq dependencies, the 7-state framework with the bitpack checker and every proof file,
+# and check that every Print Assumptions block lists only the allowed axioms.
 #
 # usage: scripts/build.sh [-j N] [--framework-only] [--no-source-check] [--reuse-lib] [--timeout S]
 #                        [--stop-after EPOCH] [--hard-end EPOCH] [PROOF.v ...]
-#   -j N               parallel coqc processes (default 4; each proof file needs ~1-1.5 GB of RAM)
+#   -j N               parallel coqc processes (default 4; each proof file needs ~0.6 GB of RAM)
 #   --framework-only   build busycoq deps + coq/framework only
-#   --no-source-check  skip scripts/check_sources.py (render/index/coverage check)
+#   --no-source-check  skip scripts/check_sources.py (proofs == scripts/gen_bitpack.py rendering of certs/)
 #   --reuse-lib        keep an existing _build/lib if its stamp (sha256 of every library source + coqc version)
 #                      matches; otherwise rebuild it (used by CI with a cached _build/lib)
 #   --timeout S        per proof file time limit in seconds (status TIMEOUT; default: none)
@@ -37,7 +37,7 @@ while [ $# -gt 0 ]; do
     --timeout) TLIM=$2; shift 2 ;;
     --stop-after) STOP_AFTER=$2; shift 2 ;;
     --hard-end) HARD_END=$2; shift 2 ;;
-    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
     *) PROOFS+=("$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"); shift ;;
   esac
 done
@@ -71,7 +71,12 @@ while [ ${#todo[@]} -gt 0 ]; do
     case "$d" in *.vo) b=$(basename "$d" .vo); [ -z "${seen[$b]:-}" ] && todo+=("$b") ;; esac
   done
 done
-for f in BB72 Individual72 TC72; do
+FRAMEWORK=(BB72 Individual72 TC72 Chunk BP BPTC)
+# Chunk.v is generated; the committed file must be exactly the generator's output
+python3 "$ROOT/tools/gen_chunk.py" 10 "$NEW/Chunk.gen" || die "tools/gen_chunk.py failed"
+cmp -s "$NEW/Chunk.gen" "$ROOT/coq/framework/Chunk.v" || die "coq/framework/Chunk.v differs from tools/gen_chunk.py 10"
+rm -f "$NEW/Chunk.gen"
+for f in "${FRAMEWORK[@]}"; do
   [ -e "$NEW/$f.v" ] && die "framework file $f.v clashes with a busycoq file"
   cp "$ROOT/coq/framework/$f.v" "$NEW/"
 done
@@ -82,7 +87,7 @@ if [ "$REUSE" = 1 ] && [ -f "$LIB/.stamp" ] && [ "$(cat "$LIB/.stamp")" = "$STAM
   echo "build.sh: reusing _build/lib (stamp $STAMP)"
 else
 rm -rf "$LIB"; mv "$NEW" "$LIB"
-echo "build.sh: compiling $(ls "$LIB"/*.v | wc -l) library files (busycoq ${#seen[@]} + framework 3), -j $J"
+echo "build.sh: compiling $(ls "$LIB"/*.v | wc -l) library files (busycoq ${#seen[@]} + framework ${#FRAMEWORK[@]}), -j $J"
 ( cd "$LIB"
   "$COQDEP" -Q . BusyCoq ./*.v > .deps 2>/dev/null
   cat > Makefile <<EOF
