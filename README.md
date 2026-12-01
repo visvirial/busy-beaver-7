@@ -16,7 +16,7 @@ Proof files are added here as soon as every lemma in them has been accepted by C
 by `scripts/export_results.sh`.
 
 <!-- STATUS:BEGIN -->
-Run state: **in progress**: the Coq verification run is still running; this section is updated automatically about every 6 hours (expected to finish around 2026-12-10).
+Run state: **in progress**: the Coq verification run is still running; this section is updated automatically about every 6 hours (expected to finish around 2026-12-02, evening JST).
 
 | | count |
 |---|---|

@@ -159,7 +159,7 @@ def rng(ls):
     return ', '.join(ls) if len(ls) <= 6 else '%s ... %s' % (', '.join(ls[:3]), ', '.join(ls[-2:]))
 state = ('**finished**: every proof of the run is exported.' if FINAL else
          '**in progress**: the Coq verification run is still running; this section is updated automatically '
-         'about every 6 hours (expected to finish around 2026-12-10).')
+         'about every 6 hours (expected to finish around 2026-12-02, evening JST).')
 body = [
     'Run state: ' + state,
     '',
