@@ -45,7 +45,11 @@ Then the same `p`-step segment repeats forever, so the machine never halts.
 
 ## 2. Coq certificate
 
-The Coq side does not use the gpulin certificate. It uses busycoq's `TC.v` decider, instantiated for 7 states
+The machines were first proven on the compute hosts with busycoq's `TC.v` decider (this section). The proof files
+in this repository are then rendered from the certificate rows for the faster **bitpack checker**
+(`coq/framework/BPTC.v`, see section 2a), which takes the same budget `T` and reaches the same configuration.
+
+The compute hosts did not use the gpulin certificate. They use busycoq's `TC.v` decider, instantiated for 7 states
 (`TC72 := TC BB72`), whose soundness theorem is
 
 ```coq
@@ -72,6 +76,21 @@ The boolean is checked with `vm_cast_no_check (eq_refl true)`: the kernel re-che
 `decide_TC ... = true` at `Qed` with the VM. Assumptions are only the `PrimInt63` primitives and
 `Uint63.eqb_refl` / `Uint63.eqb_correct` (63-bit record times and hashes).
 
+## 2a. The bitpack checker used by the repository
+
+`bp_TC2_spec tm T P d sg : bp_TC2 tm T P d sg = true -> ~halts tm c0` and
+`bp_CY2_spec tm T P n0 : bp_CY2 tm T P n0 = true -> ~halts tm c0` (`coq/framework/BPTC.v`) are proven in Coq
+against the same `TM.v` semantics. `bp_TC2` runs the first `T` iterations with macro steps over 10-cell chunks
+(one table lookup per macro step, the table entries proven correct by `mkent_spec`) and produces exactly the
+configuration that busycoq's `TC_state.upds` reaches after `T` iterations. It then checks the period: for
+`P > 4096` directly, by running `P` steps from a configuration whose far-left tape is an arbitrary stream and
+requiring the result to be the same configuration shifted (left translations by mirroring the machine); otherwise,
+or if that fails, with busycoq's `check_TC` (period list from `P`, `d` and its sign). For cyclers, after the `T`
+iterations the direct check (translation 0) or busycoq's `find_cycle` with `n0` steps. The certificate values are
+hints only; `d` is not used by the direct check. Assumptions: `PrimInt63.*` (now including `ltb`) and
+`Uint63.eqb_refl` / `Uint63.eqb_correct`. Speed: about 33 times faster than `decide_TC` on the same certificates.
+Details: coq/framework/README.md.
+
 ## 3. Verification chain
 
 1. **GPU** (`gpulin`): scan, produce `(t0, p, d, L, R)` for `TC` / `CYCLER`, and the step count for `HALT`.
@@ -80,14 +99,19 @@ The boolean is checked with `vm_cast_no_check (eq_refl true)`: the kernel re-che
      certificate; a single `BAD` stops the run;
    - `hsim` (independent simulator) re-runs every `HALT` claim and must halt at exactly the same step;
    - the output must list the input machines in input order.
-3. **Coq**: `tcplan` -> `gen_coq.py` -> `coqc` for every `TC`/`CYCLER` machine. A lemma counts as proven only
-   if `Qed` succeeds and its `Print Assumptions` block contains only the allowed assumptions; the compiled
-   source must be byte-identical to `gen_coq.render(index)`.
+3. **Coq on the compute hosts**: `tcplan` -> `gen_coq.py` -> `coqc` (busycoq `TC.v`) for every `TC`/`CYCLER`
+   machine. A lemma counts as proven only if `Qed` succeeds and its `Print Assumptions` block contains only the
+   allowed assumptions; the compiled source must be byte-identical to `gen_coq.render(index)`. Only then is the
+   certificate row exported to `certs/`.
+3a. **Coq in this repository**: `scripts/gen_bitpack.py` renders `coq/proofs/` from `certs/` for the bitpack
+   checker; `scripts/build.sh` (locally) and the `verify` workflow compile every file and check every log with
+   `scripts/check_log.py`.
 4. **Audit** (`tools/audit.py`, then `scripts/check_sources.py` for this repository): every `TC`/`CYCLER`
    machine of the scan has a proven lemma, every lemma is about a machine of the scan with the right kind,
    no source was altered.
 
-Only step 3 matters for the non-halting claims; steps 1-2 explain where the machines come from, and halting
+Only step 3a matters for the non-halting claims of this repository (step 3 is an earlier, independent check with
+busycoq's own decider); steps 1-2 explain where the machines come from, and halting
 machines (not Coq-checked) rely on step 2.
 
 Validation on the first two batches: 3,678 machines (3,674 TC + 4 cyclers), all proven in 176 files, every

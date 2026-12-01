@@ -1,8 +1,8 @@
 # Tools
 
 Exact copies of the programs used for the search and the certification (no edits; the comments inside are
-the original working notes). None of them is trusted by the Coq claim, which depends only on busycoq,
-`coq/framework/` and the proof files.
+the original working notes), plus `gen_chunk.py`. None of them is trusted by the Coq claim, which depends only on
+busycoq, `coq/framework/` and the proof files. The proof files themselves are rendered by `scripts/gen_bitpack.py`.
 
 | file | role | build / usage |
 |---|---|---|
@@ -12,7 +12,8 @@ the original working notes). None of them is trusted by the Coq claim, which dep
 | `hsim.c` | independent plain simulator for halting claims | `gcc -O2 -o hsim hsim.c`; `hsim MAXSTEPS < tms` prints `tm HALT steps` or `tm RUN maxsteps` |
 | `hcanon.c` | third, independent simulator for the halters table: exact step count, sigma, span and the canonical (tree-normal) form | `gcc -O2 -o hcanon hcanon.c`; `hcanon MAXSTEPS [EARLY] < tms`, columns in the header comment |
 | `tcplan.c` | chooses the smallest Coq budget `T` for `TC.v` by emulating `TC_state` / `check_TC` exactly | `gcc -O2 -o tcplan tcplan.c`; stdin `TM t0 p d L R`, stdout `TM t0 p d span T_m1 T_min n p status sim_s` |
-| `gen_coq.py` | writes proof files + `.idx` from a plan (`kind TM T P n0`); `render()` is used by the checks | `gen_coq.py PLAN OUTDIR PREFIX [--target-s 1800] [--max-per-file 500] [--long-s 900]` |
+| `gen_coq.py` | writes busycoq `TC.v` proof files + `.idx` from a plan (`kind TM T P n0`); used on the compute hosts. Its `render()` is still used by `scripts/gen_bitpack.py` for machines in `certs/legacy.txt` | `gen_coq.py PLAN OUTDIR PREFIX [--target-s 1800] [--max-per-file 500] [--long-s 900]` |
+| `gen_chunk.py` | generates `coq/framework/Chunk.v` (`scripts/build.sh` checks byte equality) | `gen_chunk.py 10 coq/framework/Chunk.v` |
 | `audit.py` | end-to-end audit of the internal result directories against the gpulin output | `audit.py M2ROWS DIR [DIR ...]`, see docstring |
 
 Output columns of `gpulin` / `linref3` (tab-separated):
