@@ -44,7 +44,7 @@ jobs:
           "$bin/coqc" --print-version
           echo "busycoq at $(git -C busycoq rev-parse HEAD)"
 
-      - name: Repository audit (check_sources.py: proofs == gen_bitpack.py rendering of certs/)
+      - name: "Repository audit (check_sources.py - proofs == gen_bitpack.py rendering of certs/)"
         run: python3 scripts/check_sources.py .
 
       - name: No private paths or host names
