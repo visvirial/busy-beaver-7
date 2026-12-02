@@ -36,6 +36,7 @@ Run state: **finished**: every `TC` and `CYCLER` machine of the final scan resul
 | shards | 129 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun) |
 | machines in `certs/legacy.txt` (proven with `TC.v` instead) | 0 |
 | halting holdouts listed in [halters/](halters/) (not Coq-checked) | 6,009 |
+| long halters (2^30 < steps <= 2^34) found in a random sample of 245,376 `UNKNOWN` machines ([halters/halters_ext.tsv](halters/halters_ext.tsv)) | 831 (estimated about 41,900 in the whole list) |
 
 Every proof file was compiled with Coq 8.20.1 and busycoq `d7ff927` by `scripts/build.sh` before the commit
 (source check, `coqc`, `scripts/check_log.py`): no failure, only the allowed axioms. The machine set of the lemmas
@@ -98,7 +99,7 @@ coq/framework/   BB72.v, Individual72.v, TC72.v: 7-state instantiation of busyco
                  Chunk.v, BP.v, BPTC.v: the bitpack checker (see coq/framework/README.md)
 coq/proofs/      <shard>/<shard>_B<nnnn>.v, proof files rendered from certs/ (see coq/proofs/README.md)
 certs/           <shard>.tsv, one row per proven machine: gpulin certificate + Coq budget (see certs/README.md)
-halters/         halting holdouts: halters.tsv, format and caveats in halters/README.md
+halters/         halting holdouts: halters.tsv (main scan), halters_ext.tsv (2^34-step sample), see halters/README.md
 tools/           the decider, independent checkers and the generators that produced this repository
 scripts/         make_certs.py (builds certs/ from the gpulin rows and the tcplan budgets), gen_bitpack.py (renders
                  coq/proofs/ from certs/), build.sh (compile + axiom check), check_log.py, check_sources.py,

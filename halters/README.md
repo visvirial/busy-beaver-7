@@ -10,6 +10,23 @@ computes the canonical form) re-simulates every machine; the column `step_check`
 `tools/hsim.c` is a further independent simulator anyone can use to re-check a row. Halting holdouts do not change
 BB(7) bounds by themselves; they remove machines from the holdout list.
 
+## Long halters: `halters_ext.tsv` (2^30 < steps <= 2^34, random sample)
+
+`halters_ext.tsv` lists 831 more halting holdouts, found by a separate search that ran the same decider (`gpulin`)
+up to 2^34 = 1.72e10 steps on a **random sample** of the machines the main scan left `UNKNOWN`
+(table generated on 2026-12-02). Same columns as `halters.tsv`; `source` is `ext`.
+
+- Sample: 245,376 distinct machines drawn uniformly at random from the 12,367,591 `UNKNOWN` machines of the main scan.
+  Result: 831 halt, 240,978 stay undecided at 2^34 steps, 3,567 exceed the tape span limit (`OUT`).
+- Every halter was re-simulated by `tools/hcanon.c`: `step_check` is `ok` for all 831. None appears in the public
+  halter lists or on the wiki (`known = no`), checked as for `halters.tsv` below.
+- They halt at 1.08e9 to 1.72e10 steps, with sigma up to 260,598. By step range: (1.07e9, 2e9] 91, (2e9, 4e9] 82,
+  (4e9, 8e9] 122, (8e9, 1.72e10] 536.
+- Halter rate in the sample: 0.339% (95% Wilson interval 0.316% to 0.362%). Extrapolated to all 12,367,591
+  `UNKNOWN` machines, about **41,900 (39,100 to 44,800) machines of the holdout list halt between 2^30 and 2^34
+  steps**. This is an estimate; only the 831 machines in the table were actually found.
+- The counts grow with the step range, so many more halters probably remain beyond 2^34 steps.
+
 ## Format of `halters.tsv` (tab-separated, header line)
 
 | column | meaning |
