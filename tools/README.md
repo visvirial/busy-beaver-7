@@ -2,7 +2,9 @@
 
 Exact copies of the programs used for the search and the certification (no edits; the comments inside are
 the original working notes), plus `gen_chunk.py`. None of them is trusted by the Coq claim, which depends only on
-busycoq, `coq/framework/` and the proof files. The proof files themselves are rendered by `scripts/gen_bitpack.py`.
+busycoq, `coq/framework/` and the proof files. The proof files themselves are rendered by `scripts/gen_bitpack.py`
+and `scripts/gen_bouncers.py`. The bouncer decider (`bouncer7`, the source of `certs/bouncers/`) is not included
+here; the Coq claim does not depend on it either.
 
 | file | role | build / usage |
 |---|---|---|

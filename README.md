@@ -1,4 +1,4 @@
-# BB(7) holdouts: Coq non-halting proofs for cyclers and translated cyclers
+# BB(7) holdouts: Coq non-halting proofs for cyclers, translated cyclers and bouncers
 
 [![ci](https://github.com/visvirial/busy-beaver-7/actions/workflows/ci.yml/badge.svg)](https://github.com/visvirial/busy-beaver-7/actions/workflows/ci.yml)
 [![verify](https://github.com/visvirial/busy-beaver-7/actions/workflows/verify.yml/badge.svg)](https://github.com/visvirial/busy-beaver-7/actions/workflows/verify.yml)
@@ -11,9 +11,15 @@ in Coq by the **bitpack checker** of this repository (`coq/framework/BP.v`, `BPT
 proven in Coq against busycoq's Turing machine semantics (`TM.v`). The checker reuses busycoq's proven translated-cycler
 decider `TC.v` internally and falls back to it.
 
+A second set of machines is proven non-halting as **bouncers**: `bouncer7` (a 7-state port of meithecatte's bouncer
+decider from busycoq's `beaver/`) found a certificate for 351,200 of the machines that the GPU scan left undecided,
+and each certificate is checked in Coq by the **bouncer checker** of this repository (`coq/framework/BouncersVM.v`,
+`BouncersVMT72.v`, `BouncersT72I.v`), a `vm_compute`-friendly reimplementation of busycoq's bouncer verifier
+`Bouncers.v` whose soundness is proven from `Bouncers.v`'s own lemmas, with no axioms at all.
+
 ## Status
 
-The repository covers **every** `TC` and `CYCLER` machine of the final scan result: one certificate row in `certs/`
+**Translated cyclers and cyclers.** The repository covers **every** `TC` and `CYCLER` machine of the final scan result: one certificate row in `certs/`
 and one lemma in `coq/proofs/` per machine. The certificates are built from the gpulin rows and the `tools/tcplan.c`
 budgets by `scripts/make_certs.py`, the proof files are rendered from them by `scripts/gen_bitpack.py`, and every
 proof file was compiled and its log checked with `scripts/build.sh` before it was committed (and again by the
@@ -23,26 +29,38 @@ Until December 2026 the proofs here were busycoq `TC.v` proofs (`decide_TC_spec`
 the compute hosts, which had proven 105,985 of these machines when it was stopped. They were replaced by the
 bitpack proofs of all machines; the old files remain in the git history up to commit `163e2d5`.
 
+**Bouncers.** The 12,422,945 machines left undecided by the GPU scan were run through `bouncer7` (stage 1 of the
+bouncer run: an exact prefilter that drops machines without any bouncer candidate, then the decider with a budget of
+10^8 steps and 2^18 cells); 351,200 machines got a certificate,
+and every one of them was proven in Coq. Their certificates are in `certs/bouncers/` (gzip-compressed, 49 MB); the
+13,279 proof files are not committed but rendered from the certificates by `scripts/gen_bouncers.py`, and the
+manifest `certs/bouncers/files.tsv` fixes the sha256 of every rendered file (see certs/README.md). No bouncer
+machine has a TC/CYCLER certificate or is listed as a halter (`scripts/check_sources.py` checks this).
+
 <!-- STATUS:BEGIN -->
-Run state: **finished**: every `TC` and `CYCLER` machine of the final scan result has a bitpack proof here.
+Run state: every `TC` and `CYCLER` machine of the final scan result has a bitpack proof here (**finished**); every
+machine decided by stage 1 of the bouncer run has a bouncer proof here (stage 1 **finished**).
 
 | | count |
 |---|---|
 | holdouts scanned | 12,662,080 |
 | translated cyclers proven (`TC`) | 232,846 |
 | cyclers proven (`CYCLER`) | 292 |
-| lemmas in total | 233,138 |
-| proof files (bitpack checker) | 11,098 |
-| shards | 129 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun) |
+| bouncers proven (stage 1 of the bouncer run, `certs/bouncers/`) | 351,200 |
+| lemmas in total | 584,338 |
+| proof files (bitpack checker, `coq/proofs/`) | 11,098 |
+| proof files (bouncer checker, rendered from `certs/bouncers/`) | 13,279 |
+| shards | 129 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun) + 1000 bouncer shards (`s0000` ... `s0999`) |
 | machines in `certs/legacy.txt` (proven with `TC.v` instead) | 0 |
 | halting holdouts listed in [halters/](halters/) (not Coq-checked) | 6,009 |
 | long halters (2^30 < steps <= 2^34) found in a random sample of 245,376 `UNKNOWN` machines ([halters/halters_ext.tsv](halters/halters_ext.tsv)) | 831 (estimated about 41,900 in the whole list) |
 
 Every proof file was compiled with Coq 8.20.1 and busycoq `d7ff927` by `scripts/build.sh` before the commit
-(source check, `coqc`, `scripts/check_log.py`): no failure, only the allowed axioms. The machine set of the lemmas
-equals the `TC`/`CYCLER` rows of the final scan result exactly.
+(source check, `coqc`, `scripts/check_log.py`): no failure, only the allowed axioms (none for the bouncer files). The
+machine set of the bitpack lemmas equals the `TC`/`CYCLER` rows of the final scan result exactly, and the machine set
+of the bouncer lemmas equals the Coq-proven set of the bouncer run exactly.
 
-Last update: 2026-12-02 UTC
+Last update: 2026-12-04 UTC
 <!-- STATUS:END -->
 
 ## What is proven
@@ -80,6 +98,25 @@ busycoq's `check_TC`. See [docs/method.md](docs/method.md).
 Until December 2026 the proofs here applied busycoq's `decide_TC_spec` (`TC.v`) directly; the bitpack checker
 proves the same statements about 33 times faster from the same kind of certificate (same `T` rule).
 
+### Bouncers
+
+For every machine `M` in `certs/bouncers/`, the bouncer proof file rendered by `scripts/gen_bouncers.py` contains
+
+```coq
+Definition sp_<i> : list (N * N) := [(w, r); ...]%N.
+Definition sh_<i> : list (N * N) := [(k, n); ...]%N.
+Lemma nh_<i>: ~halts (TM_from_str "<M>") c0.
+Proof. apply (verify_bouncer_t72i_correct _ (L|R) n0%N n1%N sp_<i> sh_<i>). vm_cast_no_check (eq_refl true). Time Qed.
+```
+
+with the same statement as above: `TM_from_str`, `halts` and `c0` are those of `Individual72` (busycoq's `TM.v`
+definitions instantiated for 7 states; the bitpack files state the same `TM.v` definitions through the `TC72`
+instance, a second application of the same module functor to `BB72`). `verify_bouncer_t72i_correct : verify_bouncer_t72 tm d n0 n1 split shifts = true -> ~halts tm c0`
+is proven in `coq/framework/BouncersT72I.v` from busycoq's `Bouncers.v` (coq/framework/README.md); the certificate
+values (`d`, `n0`, `n1`, `split`, `shifts`) are hints, a wrong one makes `Qed` fail. The two `Definition`s only name
+the certificate's lists. Each file ends with `Definition ALL := (nh_1, ..., nh_k). Print Assumptions ALL.`, which
+covers every lemma of the file.
+
 ## Allowed axioms
 
 Each lemma is followed by `Print Assumptions`. The only accepted assumptions are the primitive 63-bit integer
@@ -89,21 +126,27 @@ operations (used by `TC.v` for record times and hashes, and by the bitpack check
 - `Uint63.eqb_refl`, `Uint63.eqb_correct`
 
 These are the assumptions of the upstream busycoq TC proofs plus `PrimInt63.ltb` (the primitive comparison).
-No other axiom (in particular no `Admitted`, no classical axioms) appears. `scripts/build.sh` enforces this on
-every block (`scripts/check_log.py`).
+No other axiom (in particular no `Admitted`, no classical axioms) appears. The bouncer files allow **no** assumption
+at all: their `Print Assumptions ALL` must print `Closed under the global context`. `scripts/build.sh` enforces this
+on every block (`scripts/check_log.py`).
 
 ## Layout
 
 ```
 coq/framework/   BB72.v, Individual72.v, TC72.v: 7-state instantiation of busycoq;
-                 Chunk.v, BP.v, BPTC.v: the bitpack checker (see coq/framework/README.md)
+                 Chunk.v, BP.v, BPTC.v: the bitpack checker;
+                 BouncersVM.v, BouncersVM72.v, BouncersVMT72.v, BouncersT72I.v: the bouncer checker
+                 (see coq/framework/README.md)
 coq/proofs/      <shard>/<shard>_B<nnnn>.v, proof files rendered from certs/ (see coq/proofs/README.md)
 certs/           <shard>.tsv, one row per proven machine: gpulin certificate + Coq budget (see certs/README.md)
+certs/bouncers/  <shard>.certs.gz, one bouncer certificate per proven machine; files.tsv, the manifest of the
+                 bouncer proof files (rendered into _build/bouncers/<shard>/<shard>_X<nnnn>.v, not committed)
 halters/         halting holdouts: halters.tsv (main scan), halters_ext.tsv (2^34-step sample), see halters/README.md
 tools/           the decider, independent checkers and the generators that produced this repository
 scripts/         make_certs.py (builds certs/ from the gpulin rows and the tcplan budgets), gen_bitpack.py (renders
-                 coq/proofs/ from certs/), build.sh (compile + axiom check), check_log.py, check_sources.py,
-                 ci/ (helpers of the GitHub Actions workflows in .github/workflows/)
+                 coq/proofs/ from certs/), make_bouncer_certs.py (builds certs/bouncers/ from the bouncer run),
+                 gen_bouncers.py (renders the bouncer proof files, manifest, locate), build.sh (compile + axiom
+                 check), check_log.py, check_sources.py, ci/ (helpers of the GitHub Actions workflows)
 docs/method.md   decider specification, verification chain, review findings
 LICENSE          MIT; LICENSES/busycoq-MIT.txt is busycoq's license (framework files are derived from it)
 busycoq/         git submodule, ccz181078/busycoq pinned at d7ff927 (branch BB6)
@@ -112,14 +155,17 @@ busycoq/         git submodule, ccz181078/busycoq pinned at d7ff927 (branch BB6)
 ## Checking the proofs
 
 Requirements: Coq 8.20.x (the proofs were checked with 8.20.1; the native compiler is not needed),
-GNU make, bash, python3. Each proof file needs about 0.7 GB of RAM while compiling.
+GNU make, bash, python3. Each proof file needs about 0.7 GB of RAM while compiling (bouncer files up to 0.9 GB).
 
 ```sh
 git clone --recursive <this repository>    # or: git submodule update --init
-scripts/build.sh -j 4                      # everything (about 150 core-hours for 233,138 lemmas, see below)
+scripts/build.sh -j 4                      # everything (about 360 core-hours for 584,338 lemmas, see below)
 scripts/build.sh --framework-only          # busycoq deps + framework only (< 1 minute)
 scripts/build.sh coq/proofs/b000/b000_B0001.v   # selected files
+scripts/build.sh _build/bouncers/s0000/s0000_X0001.v   # selected bouncer files (rendered first)
 python3 scripts/gen_bitpack.py --check     # coq/proofs/ is exactly the rendering of certs/ (no Coq needed)
+python3 scripts/check_sources.py           # the same, plus the bouncer manifest vs. the rendering of certs/bouncers/
+python3 scripts/gen_bouncers.py locate 1RB0RD_1LC0LE_1RA0LB_1RE0LG_0RG1RF_0RC---_0LB1RC   # file + lemma of a bouncer
 ```
 
 Cost: on the reference machine (one core of a desktop CPU, Coq 8.20.1) the proof files take about 2.0 s per lemma
@@ -131,21 +177,35 @@ GitHub-hosted runners). The full local check before the commit took 205 core-hou
 coqc processes (1.30 and 1.59 times the estimate per file under full load), 5.6 hours of wall time.
 With busycoq's `decide_TC` the same lemmas took about 33 times longer.
 
+The bouncer files are estimated at 211 core-hours on the reference machine (`scripts/gen_bouncers.py`:
+`0.06 s + n0 * 1.25e-7 s + n1 * 2.8e-7 s` per lemma, 1 s per file, files of about 60 s; a sample of 12 files took
+591 s against 623 s estimated). Rendering all of them writes about 2.2 GB to `_build/bouncers/`.
+The full local check of the bouncer files before the commit (`scripts/build.sh` in the repository layout, every one
+of the 13,279 files, 351,200 lemmas, no failure) took 403 core-hours on three hosts with 53 parallel coqc processes
+(1.0, 1.85 and 2.4 times the estimate per file depending on the host's load), 8.1 hours of wall time; 3,607 of the
+files were compiled inside the `coqorg/coq:8.20.1` image that the workflows use. Peak RSS was 0.90 GB per coqc
+process.
+
 `build.sh`:
 
 1. checks that `busycoq/` is at the pinned commit `d7ff927b8c5d89e46ddaf947b25c2d404c56eccb`
    (override with `ALLOW_UNPINNED=1`, not acceptable for the claims);
-2. copies the dependency closure of `TC.v` and `Individual.v` from `busycoq/verify/` together with the six
-   files of `coq/framework/` into `_build/lib/` and compiles it under the logical prefix `BusyCoq` (it first
+2. copies the dependency closure of `TC.v`, `Individual.v` and `Bouncers.v` from `busycoq/verify/` together with the
+   ten files of `coq/framework/` into `_build/lib/` and compiles it under the logical prefix `BusyCoq` (it first
    regenerates `Chunk.v` with `tools/gen_chunk.py` and requires byte equality);
 3. runs `scripts/check_sources.py`: `coq/proofs/` must be byte-identical to `scripts/gen_bitpack.py`'s rendering
    of `certs/` (no missing, extra or edited file), and, re-derived from the files themselves, the machines in
    `certs/` and the lemmas must match one to one (TC to `bp_TC2_spec`, CYCLER to `bp_CY2_spec`), no machine claimed
-   twice;
-4. compiles every proof file with `coqc -Q _build/lib BusyCoq` and checks each log with
+   twice; every bouncer file rendered from `certs/bouncers/` must have the sha256 and lemma count of the manifest
+   `certs/bouncers/files.tsv`, the bouncer machines must be distinct, match the manifest's count and set hash, and be
+   disjoint from the `TC`/`CYCLER` certificates and the halters tables;
+4. renders the bouncer files to be compiled into `_build/bouncers/` (`scripts/gen_bouncers.py render`, which again
+   refuses a text that differs from the manifest) and raises the stack limit (see coq/framework/README.md);
+5. compiles every proof file with `coqc -Q _build/lib BusyCoq` and checks each log with
    `scripts/check_log.py`: every source line is one of the generated forms (claim, proof line, `Print Assumptions`,
-   imports), exit code 0, one successful `Time Qed` per lemma, one assumptions block per `Print Assumptions`,
-   every assumption in the allowlist.
+   imports; for bouncer files the four-line lemma form of `gen_bouncers.py`), exit code 0, one successful `Time Qed`
+   per lemma, one assumptions block per `Print Assumptions`, every assumption in the allowlist (none for bouncer
+   files).
 
 The result is `_build/summary.tsv` (file, OK/FAIL, seconds, message); the script exits non-zero on any failure.
 
@@ -171,19 +231,23 @@ busycoq at the pinned submodule commit.
 - **ci** ([.github/workflows/ci.yml](.github/workflows/ci.yml)), on every push and pull request, a few minutes:
   `scripts/check_sources.py`, a scan of the tracked files for absolute home paths, private host names and private
   IP addresses (`scripts/ci/check_private.sh`), the busycoq dependency + framework build (`BB72`, `Individual72`,
-  `TC72`, `Chunk`, `BP`, `BPTC`), and a sample of 3 lemmas drawn pseudo-randomly from the repository (seeded by the commit SHA,
-  `scripts/ci/sample.py`, rendered from `certs/`) compiled and checked with `scripts/check_log.py`. It is a smoke test of the toolchain,
-  not a proof check of the whole repository.
+  `TC72`, `Chunk`, `BP`, `BPTC`, `BouncersVM`, `BouncersVM72`, `BouncersVMT72`, `BouncersT72I`), and a sample of 3
+  bitpack lemmas and 2 bouncer lemmas drawn pseudo-randomly from the repository (seeded by the commit SHA,
+  `scripts/ci/sample.py`, rendered from `certs/` and `certs/bouncers/`) compiled and checked with
+  `scripts/check_log.py`. It is a smoke test of the toolchain, not a proof check of the whole repository.
 - **verify** ([.github/workflows/verify.yml](.github/workflows/verify.yml)), daily, after every successful `ci` run
   on `main`, and on demand: the incremental full verification. Every proof file whose verification key is not yet
-  in the ledger is compiled with `scripts/build.sh` (4 files in parallel per job, up to 200 jobs of at most 5 hours
-  each, planned from the estimated compile time of each file, computed from the `T`/`p` columns of `certs/`) and its log is checked with `scripts/check_log.py`
+  in the ledger is compiled with `scripts/build.sh` (4 files in parallel per job, up to 200 jobs of 2 to 5 hours
+  each, planned from the estimated compile time of each file, computed from the `T`/`p` columns of `certs/` resp. the
+  `est_ms` column of `certs/bouncers/files.tsv`; the bouncer files of a job are rendered in the job) and its log is checked with `scripts/check_log.py`
   (exit code 0, one successful `Time Qed` per lemma, only the allowed axioms). A file that fails is listed in the
   run summary, fails the run and is not recorded; a file that runs out of time is retried in the next run.
 
-The **verification key** of a proof file is the sha256 over its `.v`, the six framework files, the pinned busycoq
-commit and the Coq version string (exact definition in `scripts/ci/ledger.py`; the keys of the earlier `TC.v` proof
-files, format v1, also covered their `.idx` files). Any change of any
+The **verification key** of a proof file is the sha256 over its `.v`, the six framework files of the bitpack checker
+(for bouncer files: the sha256 of the rendered `.v` from the manifest and the six framework files they depend on,
+`BB72`, `Individual72` and the four bouncer files), the pinned busycoq commit and the Coq version string (exact
+definition in `scripts/ci/ledger.py`; the keys of the earlier `TC.v` proof files, format v1, also covered their
+`.idx` files). Any change of any
 of these gives a new key, so the file is verified again. The **ledger** is
 [`verified/ledger.tsv` on the branch `ci-verified`](https://github.com/visvirial/busy-beaver-7/blob/ci-verified/verified/ledger.tsv), one row per
 verified key (`key file lemmas seconds date run`, where `seconds` is the coqc wall time on one runner core and
@@ -202,7 +266,12 @@ scripts/build.sh -j 4 coq/proofs/b000/b000_B0001.v                # compile + ch
 python3 scripts/ci/ledger.py keys --coq-version "$(coqc --print-version | head -1)" | grep b000_B0001
 ```
 
-The last command prints the file's key, which can be looked up in the ledger.
+The last command prints the file's key, which can be looked up in the ledger. Bouncer files have the file id
+`bouncers/<shard>/<file>` in the ledger; compile one with `scripts/build.sh -j 1 _build/bouncers/<shard>/<file>.v`.
+
+Expected cost of the first full verification of the bouncer files on GitHub-hosted runners: about 380 runner
+core-hours (211 reference core-hours times the measured runner factor 1.81), planned as about 48 jobs of about
+2 hours; with 10 jobs in parallel about 10 hours of wall time.
 
 ## Reproducing the search (optional)
 
@@ -213,16 +282,21 @@ the compute hosts) and `gen_chunk.py`.
 ## Credits and license
 
 The Coq development builds on busycoq (originally by @meithecatte, BB6 branch and `TC.v` maintained by
-@ccz181078). The bitpack checker (`Chunk.v`, `BP.v`, `BPTC.v`) was written for this repository.
+@ccz181078). The bitpack checker (`Chunk.v`, `BP.v`, `BPTC.v`) was written for this repository. The bouncer checker
+(`BouncersVM.v`, `BouncersVM72.v`, `BouncersVMT72.v`, `BouncersT72I.v`) was written for this repository on top of
+busycoq's `Bouncers.v` (by @meithecatte), whose certificate format it checks; the certificates were produced by a
+7-state port of @meithecatte's bouncer decider (`beaver/src/decider/bouncers.rs` in busycoq).
 
 This repository is released under the MIT License, see [LICENSE](LICENSE).
 `coq/framework/BB72.v` and `coq/framework/Individual72.v` are modified copies of busycoq's `verify/BB62.v` and
 `verify/Individual62.v`, `TC72.v` instantiates busycoq's `TC.v`, and `BP.v` / `BPTC.v` build on busycoq's `TM.v`
-and `TC.v` (the mirror lemmas follow `Flip.v`); busycoq is MIT-licensed, and its license
+and `TC.v` (the mirror lemmas follow `Flip.v`), and the four bouncer files build on busycoq's `Bouncers.v` and
+`TM.v` (busycoq's `Bouncers.v` and its dependencies are used unmodified from the submodule); busycoq is
+MIT-licensed, and its license
 text is included verbatim in [LICENSES/busycoq-MIT.txt](LICENSES/busycoq-MIT.txt), which applies to those derived
 parts. busycoq itself is used as a git submodule and is not redistributed here.
 
 The three files of the 7-state instance (`BB72.v`, `Individual72.v`, `TC72.v`) have been proposed for inclusion in
 busycoq as [ccz181078/busycoq#126](https://github.com/ccz181078/busycoq/pull/126) (same content, without the license
 header). If it is merged, they will be replaced by the upstream files and the busycoq submodule pin will be moved to
-the merge commit. The bitpack checker is not part of that proposal and stays in this repository.
+the merge commit. The bitpack and bouncer checkers are not part of that proposal and stay in this repository.

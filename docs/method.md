@@ -93,6 +93,29 @@ hints only; `d` is not used by the direct check. Assumptions: `PrimInt63.*` (now
 `Uint63.eqb_refl` / `Uint63.eqb_correct`. Speed: about 33 times faster than `decide_TC` on the same certificates.
 Details: coq/framework/README.md.
 
+## 2b. Bouncers
+
+A bouncer is a machine whose tape, seen at the moments when the head returns to one end, consists of blocks that
+are repeated once more on every return. busycoq's `Bouncers.v` (`verify_bouncer`) checks a certificate for this
+behavior: after `n0` concrete steps from the blank tape the head is at one end reading a blank; the tape is cut into
+plain cells and repeated blocks (`split`); `n1` symbolic steps are executed, where passing over a repeated block is
+one shift rule (`shifts`: tail length and the number of concrete steps that prove it); if the machine is back in the
+same state at the same end and the new symbolic tape is a special case of the old one, it never halts.
+
+- **Decider**: `bouncer7`, a 7-state port of meithecatte's `beaver/src/decider/bouncers.rs` (busycoq), which
+  produces exactly these certificates. Stage 1 ran on the 12,422,945 machines left undecided by the GPU scan, with a
+  budget of 10^8 steps and 2^18 cells, after an exact prefilter that only drops machines without any bouncer
+  candidate (the prefilter cannot drop a machine that `bouncer7` would decide). It decided 351,200 machines.
+- **Coq**: `verify_bouncer_t72i_correct` (`coq/framework/BouncersT72I.v`): the same certificate semantics as
+  `verify_bouncer`, reimplemented with structural `Fixpoint`s over binary step counts so that `vm_compute` evaluates
+  it in time linear in the steps (busycoq's `Program`/well-founded definitions are exponential under `vm_compute`),
+  with the machine and its mirror image tabulated once. Soundness is proven from `Bouncers.v`'s own lemmas; unlike
+  busycoq's `verify_bouncer_correct` it needs no functional extensionality, so the lemmas are axiom-free.
+- **Proof files** are rendered from the certificates (`scripts/gen_bouncers.py`), not committed; the manifest
+  `certs/bouncers/files.tsv` pins the sha256 of every rendered file. Every one of the 351,200 lemmas was compiled in
+  the bouncer run on the compute hosts (files of 30 lemmas) and again, in the repository layout, with
+  `scripts/build.sh` before the commit.
+
 ## 3. Verification chain
 
 1. **GPU** (`gpulin`): scan, produce `(t0, p, d, L, R)` for `TC` / `CYCLER`, and the step count for `HALT`.
@@ -107,11 +130,16 @@ Details: coq/framework/README.md.
 3a. **Coq in this repository**: `scripts/gen_bitpack.py` renders `coq/proofs/` from `certs/` for the bitpack
    checker; `scripts/build.sh` (locally, before the commit) and the `verify` workflow compile every file and check
    every log with `scripts/check_log.py`.
+3b. **Bouncers**: `bouncer7` certificates -> Coq in the bouncer run (every certificate of the decided machines was
+   compiled; the lemma texts were compared with the rendering of the certificates and the machine strings with the
+   input lines byte for byte) -> `scripts/make_bouncer_certs.py` writes `certs/bouncers/` (only certificates whose
+   lemma was accepted) -> `scripts/gen_bouncers.py` renders the proof files, checked against the manifest ->
+   `scripts/build.sh` and the `verify` workflow compile them as in 3a (no assumption allowed).
 4. **Audit** (`scripts/check_sources.py`, and before the commit a comparison of the compiled lemmas with the
    final result list): every `TC`/`CYCLER` machine of the scan has exactly one lemma, every lemma is about a
    machine of the scan with the right kind, no source was altered.
 
-Only step 3a matters for the non-halting claims of this repository; steps 1-3 explain where the machines and
+Only steps 3a and 3b (from the certificates on) matter for the non-halting claims of this repository; steps 1-3 explain where the machines and
 the hints come from, and halting machines (not Coq-checked) rely on step 2. (Until December 2026 step 3 was a
 `TC.v` run on the compute hosts, `tcplan` -> `tools/gen_coq.py` -> `coqc`, and only machines proven there were
 exported; that run proved 105,985 machines before it was replaced.)
