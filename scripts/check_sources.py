@@ -9,13 +9,19 @@ The proof files are a pure function of certs/ (scripts/gen_bitpack.py). This che
     other lemma or file);
   - the file and lemma columns of certs/ name that lemma;
   - independently of the rendering, the lemma statements found in coq/proofs are about distinct TMs, each with a
-    certificate row of the matching kind that names this file and lemma, and every row has such a lemma.
+    certificate row of the matching kind that names this file and lemma, and every row has such a lemma;
+  - the bouncer part (scripts/gen_bouncers.py check): every certificate in certs/bouncers/ is well formed, the
+    rendering of every bouncer proof file has the lemma count and sha256 listed in the manifest
+    certs/bouncers/files.tsv and no other file is listed, no machine has two bouncer certificates, the machine set
+    has the count and sha256 stated in the manifest, and no bouncer machine has a TC/CYCLER certificate or a row in
+    halters/*.tsv.
 Exit 0 only if no problem is found."""
 import glob, os, re, sys
 
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, os.path.join(ROOT, 'scripts'))
 import gen_bitpack  # noqa: E402
+import gen_bouncers  # noqa: E402
 
 LEMMA = re.compile(r'^Lemma (nh_\d+): ~halts \(TM_from_str "([^"]*)"\) c0\.\n(Proof\..*)$', re.M)
 
@@ -63,6 +69,10 @@ def main():
             bad.append('certificate without lemma: %s' % tm)
     print('check_sources: %d proof files, %d lemmas, %d certificate rows, %d problems' %
           (len([r for r in disk if r.endswith('.v')]), len(claimed), len(cert), len(bad)))
+    if os.path.isdir(os.path.join(ROOT, 'certs', 'bouncers')):
+        msg, bb = gen_bouncers.check(ROOT, min(8, os.cpu_count() or 1))
+        print('check_sources: ' + msg)
+        bad += bb
     for b in bad[:100]:
         print('PROBLEM', b)
     sys.exit(1 if bad else 0)

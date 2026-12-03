@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# build.sh: compile the BusyCoq dependencies, the 7-state framework with the bitpack checker and every proof file,
-# and check that every Print Assumptions block lists only the allowed axioms.
+# build.sh: compile the BusyCoq dependencies, the 7-state framework with the bitpack and bouncer checkers and every
+# proof file (coq/proofs/ and the bouncer files rendered from certs/bouncers/), and check that every
+# Print Assumptions block lists only the allowed axioms.
 #
 # usage: scripts/build.sh [-j N] [--framework-only] [--no-source-check] [--reuse-lib] [--timeout S]
 #                        [--stop-after EPOCH] [--hard-end EPOCH] [PROOF.v ...]
 #   -j N               parallel coqc processes (default 4; each proof file needs ~0.6 GB of RAM)
 #   --framework-only   build busycoq deps + coq/framework only
-#   --no-source-check  skip scripts/check_sources.py (proofs == scripts/gen_bitpack.py rendering of certs/)
+#   --no-source-check  skip scripts/check_sources.py (proofs == scripts/gen_bitpack.py rendering of certs/,
+#                      bouncer manifest == scripts/gen_bouncers.py rendering of certs/bouncers/)
 #   --reuse-lib        keep an existing _build/lib if its stamp (sha256 of every library source + coqc version)
 #                      matches; otherwise rebuild it (used by CI with a cached _build/lib)
 #   --timeout S        per proof file time limit in seconds (status TIMEOUT; default: none)
 #   --stop-after EPOCH do not start a proof file after this unix time (status SKIP)
 #   --hard-end EPOCH   cap each file's time limit so that it ends by this unix time (status TIMEOUT)
-#   PROOF.v ...        compile only these proof files (default: every coq/proofs/**/*.v)
+#   PROOF.v ...        compile only these proof files (default: every coq/proofs/**/*.v and every bouncer file).
+#                      Bouncer files are _build/bouncers/<shard>/<file>.v; they are (re)rendered from certs/bouncers/
+#                      by scripts/gen_bouncers.py before compiling (the rendering must match the manifest)
 # environment:
 #   BUSYCOQ=DIR        busycoq checkout (default: ./busycoq, the git submodule)
 #   ALLOW_UNPINNED=1   accept a busycoq checkout that is not at the pinned commit (NOT for claims)
@@ -37,8 +41,9 @@ while [ $# -gt 0 ]; do
     --timeout) TLIM=$2; shift 2 ;;
     --stop-after) STOP_AFTER=$2; shift 2 ;;
     --hard-end) HARD_END=$2; shift 2 ;;
-    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
-    *) PROOFS+=("$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"); shift ;;
+    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+    *) if [ -d "$(dirname "$1")" ]; then PROOFS+=("$(cd "$(dirname "$1")" && pwd)/$(basename "$1")")
+       else PROOFS+=("$(realpath -m -s "$1")"); fi; shift ;;   # a bouncer file that is not rendered yet
   esac
 done
 
@@ -61,7 +66,7 @@ fi
 LIB=$ROOT/_build/lib
 NEW=$ROOT/_build/lib.new
 rm -rf "$NEW"; mkdir -p "$NEW" "$ROOT/_build/proofs" "$ROOT/_build/logs"
-todo=(TC Individual Flip HashTable); declare -A seen=()
+todo=(TC Individual Flip HashTable Bouncers); declare -A seen=()
 while [ ${#todo[@]} -gt 0 ]; do
   f=${todo[0]}; todo=("${todo[@]:1}")
   [ -n "${seen[$f]:-}" ] && continue; seen[$f]=1
@@ -71,7 +76,7 @@ while [ ${#todo[@]} -gt 0 ]; do
     case "$d" in *.vo) b=$(basename "$d" .vo); [ -z "${seen[$b]:-}" ] && todo+=("$b") ;; esac
   done
 done
-FRAMEWORK=(BB72 Individual72 TC72 Chunk BP BPTC)
+FRAMEWORK=(BB72 Individual72 TC72 Chunk BP BPTC BouncersVM BouncersVM72 BouncersVMT72 BouncersT72I)
 # Chunk.v is generated; the committed file must be exactly the generator's output
 python3 "$ROOT/tools/gen_chunk.py" 10 "$NEW/Chunk.gen" || die "tools/gen_chunk.py failed"
 cmp -s "$NEW/Chunk.gen" "$ROOT/coq/framework/Chunk.v" || die "coq/framework/Chunk.v differs from tools/gen_chunk.py 10"
@@ -108,15 +113,35 @@ if [ "$SRC_CHECK" = 1 ]; then
   python3 "$ROOT/scripts/check_sources.py" "$ROOT" || die "source check failed"
 fi
 
-# 3. proofs
+# 3. proofs (the bouncer files are rendered from certs/bouncers/ first; gen_bouncers.py checks them against the manifest)
+BDIR=$ROOT/_build/bouncers
 if [ ${#PROOFS[@]} -eq 0 ]; then
   mapfile -t PROOFS < <(find "$ROOT/coq/proofs" -name '*.v' | sort)
+  if [ -f "$ROOT/certs/bouncers/files.tsv" ]; then
+    python3 "$ROOT/scripts/gen_bouncers.py" render --out "$BDIR" || die "rendering the bouncer files failed"
+    mapfile -t -O ${#PROOFS[@]} PROOFS < <(awk -F'\t' -v d="$BDIR" '$1 !~ /^#/ && $1 != "file" {print d "/" $1 ".v"}' \
+                                             "$ROOT/certs/bouncers/files.tsv")
+  fi
+else
+  BREQ=()
+  for p in "${PROOFS[@]}"; do case "$p" in "$BDIR/"*) BREQ+=("${p#"$BDIR/"}") ;; esac; done
+  if [ ${#BREQ[@]} -gt 0 ]; then
+    printf '%s\n' "${BREQ[@]}" | xargs -d '\n' python3 "$ROOT/scripts/gen_bouncers.py" render --out "$BDIR" \
+      || die "rendering the bouncer files failed"
+  fi
 fi
 [ ${#PROOFS[@]} -eq 0 ] && { echo "build.sh: no proof files"; exit 0; }
+# the bouncer files have Definitions of up to ~300 kB on one line; coqc built with OCaml 4.x can overflow the default
+# 8 MB stack while elaborating them, so raise the stack limit (as far as allowed)
+ulimit -s unlimited 2>/dev/null || ulimit -s "$(ulimit -H -s)" 2>/dev/null || true
 export ROOT LIB COQC TLIM STOP_AFTER HARD_END
 one() {
   src=$1
-  case "$src" in "$ROOT/coq/proofs/"*) rel=${src#"$ROOT/coq/proofs/"} ;; *) rel=_other/$(basename "$src") ;; esac
+  case "$src" in
+    "$ROOT/coq/proofs/"*) rel=${src#"$ROOT/coq/proofs/"} ;;
+    "$ROOT/_build/bouncers/"*) rel=bouncers/${src#"$ROOT/_build/bouncers/"} ;;
+    *) rel=_other/$(basename "$src") ;;
+  esac
   rel=${rel%.v}
   out=$ROOT/_build/proofs/$rel.vo; log=$ROOT/_build/logs/$rel.log
   mkdir -p "$(dirname "$out")" "$(dirname "$log")"
