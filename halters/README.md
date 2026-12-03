@@ -16,14 +16,21 @@ BB(7) bounds by themselves; they remove machines from the holdout list.
 up to 2^34 = 1.72e10 steps on a **random sample** of the machines the main scan left `UNKNOWN`
 (table generated on 2026-12-02). Same columns as `halters.tsv`; `source` is `ext`.
 
-- Sample: 245,376 distinct machines drawn uniformly at random from the 12,367,591 `UNKNOWN` machines of the main scan.
+- Sample: 245,376 distinct machines of the 12,367,591 `UNKNOWN` machines of the main scan, in two parts.
   Result: 831 halt, 240,978 stay undecided at 2^34 steps, 3,567 exceed the tape span limit (`OUT`).
+  - Part U: 163,840 machines drawn uniformly at random. 574 of them halt.
+  - Part N: the other 81,536 machines are **not** a uniform sample. Their shuffle used a degenerate random source,
+    so they cluster in a few prefix ranges of the sorted list (chi-square of the 10-character prefix counts against
+    the `UNKNOWN` list: about 1.0e6 on 185 degrees of freedom, against 172 and 198 for the two halves of part U).
+    257 of them halt. These halters are valid, but part N is not used for the estimate below.
+  - (Correction, 2026-12-04: an earlier version of this file called the whole sample uniform and gave an estimate
+    of about 41,900 (39,100 to 44,800) from all 245,376 machines.)
 - Every halter was re-simulated by `tools/hcanon.c`: `step_check` is `ok` for all 831. None appears in the public
   halter lists or on the wiki (`known = no`), checked as for `halters.tsv` below.
 - They halt at 1.08e9 to 1.72e10 steps, with sigma up to 260,598. By step range: (1.07e9, 2e9] 91, (2e9, 4e9] 82,
-  (4e9, 8e9] 122, (8e9, 1.72e10] 536.
-- Halter rate in the sample: 0.339% (95% Wilson interval 0.316% to 0.362%). Extrapolated to all 12,367,591
-  `UNKNOWN` machines, about **41,900 (39,100 to 44,800) machines of the holdout list halt between 2^30 and 2^34
+  (4e9, 8e9] 122, (8e9, 1.72e10] 536. In part U alone: 66, 60, 83, 365.
+- Halter rate in part U: 0.350% (95% Wilson interval 0.323% to 0.380%). Extrapolated to all 12,367,591
+  `UNKNOWN` machines, about **43,300 (39,900 to 47,000) machines of the holdout list halt between 2^30 and 2^34
   steps**. This is an estimate; only the 831 machines in the table were actually found.
 - The counts grow with the step range, so many more halters probably remain beyond 2^34 steps.
 
