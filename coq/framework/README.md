@@ -1,10 +1,13 @@
-# 7-state framework and the bitpack checker
+# 7-state framework, the bitpack checker and the bouncer checker
 
-This directory has two parts:
+This directory has three parts:
 
 1. `BB72.v`, `Individual72.v`, `TC72.v`: the 7-state instance of busycoq (statement of the claims, busycoq's
    translated-cycler decider `TC.v`);
-2. `Chunk.v`, `BP.v`, `BPTC.v`: the **bitpack checker** that the proof files use (see the section below).
+2. `Chunk.v`, `BP.v`, `BPTC.v`: the **bitpack checker** that the proof files of `coq/proofs/` use (translated
+   cyclers and cyclers, see the section below);
+3. `BouncersVM.v`, `BouncersVM72.v`, `BouncersVMT72.v`, `BouncersT72I.v`: the **bouncer checker** that the bouncer
+   proof files use (rendered from `certs/bouncers/`, see the last section).
 
 ## 7-state instance of busycoq
 
@@ -88,3 +91,58 @@ the 3-line license header, `BP.v` and `BPTC.v` are byte-identical to the reviewe
 Speed: on the reference machine (one core, Coq 8.20.1) a lemma takes about `0.13 s + T/1.15e8 + P/6.8e7` at `Qed`
 (about 33 times faster than busycoq's `decide_TC` on the same certificates), plus about 0.16 s for its
 `Print Assumptions`; a proof file needs about 0.6 GB of RAM.
+
+## The bouncer checker (`BouncersVM.v`, `BouncersVM72.v`, `BouncersVMT72.v`, `BouncersT72I.v`)
+
+Every bouncer proof file (rendered from `certs/bouncers/` by `scripts/gen_bouncers.py`) applies
+
+```coq
+Theorem verify_bouncer_t72i_correct : forall tm d n0 n1 split shifts,
+  verify_bouncer_t72 tm d n0 n1 split shifts = true -> ~ TI.halts tm TI.c0.
+```
+
+where `TI.halts` and `TI.c0` are the `halts` and `c0` of `Individual72` (busycoq's `TM.v` instantiated with `BB72`
+through `Individual`; the bitpack proofs state the same definitions through the `TC72` instance of the same
+functor). The proof files import `Individual72` last, so `~halts (TM_from_str "...") c0` in their statements
+denotes exactly these names, and the proof only type-checks if that is so. The boolean is computed by `vm_compute`
+at `Qed`; `d`, `n0`, `n1`, `split` and `shifts` come from the certificate and are only hints.
+
+The certificate semantics are those of busycoq's bouncer verifier `verify/Bouncers.v` (`verify_bouncer`, by
+Maja Kądziołka), which is used **unmodified** from the submodule together with its dependencies `Subtape.v` and
+`DirectedCompute.v`: run `n0` steps from the blank tape; the head must be at the left end of the visited tape
+reading a blank (direction `L`; for `R` the same on the mirrored machine). The tape to its right is cut into a
+symbolic tape by `split` (pairs: a number of plain cells, then a repeated block); `n1` symbolic steps follow, in
+which a repeated block is passed by a shift rule (pair `(k, n)` of `shifts`: tail length `k`, proven by `n`
+concrete steps). If the machine is then again in the same state at the left end and the resulting symbolic tape is a
+special case of the starting one (`subsumes`), the configuration recurs with growing blocks forever, so the machine
+never halts.
+
+| file | content | main results |
+|---|---|---|
+| `BouncersVM.v` | a `vm_compute`-friendly reimplementation of `Bouncers.verify_bouncer`: every evaluated function is a structural `Fixpoint` returning `option`/`bool` (no `Program`, no sig types, no well-founded recursion), step counts are binary `N` iterated by a `positive`-indexed loop; each function is proven equivalent to the original one or to the original lemmas | `verify_bouncer_lv_correct`, `verify_bouncer_v_correct` (via busycoq's `progress_nonhalt_cond`, `skip_halts`, `flip_halts`) |
+| `BouncersVM72.v` | `Module BouncersVM72 := BouncersVM BB72.` (4 lines) | |
+| `BouncersVMT72.v` | the machine and its mirror image are tabulated once (`tab72`, 14 entries) before the run, so each step is a table lookup in either direction; proven equal to `verify_bouncer_lv` on a pointwise-equal machine, and halting is invariant under pointwise equality (induction, no functional extensionality) | `verify_bouncer_t_eq`, `halts_ext`, `tab72_spec`, `verify_bouncer_t72_correct` |
+| `BouncersT72I.v` | states the result with `Individual72`'s `halts`/`c0` (a different application of the same functor, so a different but equal inductive definition); bridge by induction over `step`/`multistep` | `halts_IV`, `verify_bouncer_t72i_correct` |
+
+Assumptions: `Print Assumptions verify_bouncer_t72i_correct` prints `Closed under the global context` (no axiom
+at all; the checker does not use primitive integers). `scripts/check_log.py` therefore accepts no axiom in a bouncer
+file. The files contain no `Admitted`, `Axiom` or `Parameter`; `Context` occurs only inside a section.
+
+Busycoq's own `verify_bouncer_correct` depends on `functional_extensionality_dep` (through `flip_involutive`, used
+for direction `R`); `BouncersVM.v` adds an axiom-free replacement (`unflip_progress_nf`) and `BouncersVMT72.v`
+avoids extensionality by proving `halts_ext` by induction.
+
+Origin: written for this project (December 2026) on top of `Bouncers.v` and checked before the production run:
+`Print Assumptions` of the main theorems; Qed on 563 certificates of a pilot sample (all accepted, as by busycoq's
+original `verify_bouncer` extracted to OCaml, which accepted all 898 pilot certificates and rejected 90 altered
+ones); altered certificates (direction flipped, `n1 - 1`, one shift-rule `n - 1`, one repeater length `- 1`) all fail
+at Qed; batch-file runs with failing lemmas. Apart from the 3-line license
+header, the four files are byte-identical to the ones the production run compiled with: `tail -n +4 <file> | md5sum`
+gives `34e9594360e42ccc92def1ed5a0edeae` (BouncersVM.v), `d713671c9a18689f077a64ea84b4be4b` (BouncersVM72.v),
+`2b867021b2571c3a95502de61293bd65` (BouncersVMT72.v) and `6e102d6e30b96a642742e0fb3bfaf8ad` (BouncersT72I.v).
+
+Speed: on the reference machine a lemma takes about `0.06 s + n0 * 1.25e-7 s + n1 * 2.8e-7 s` (the estimate of
+`scripts/gen_bouncers.py`, within a few percent per file), on average about 2.2 s per lemma including the file
+overhead; a proof file needs up to about 0.9 GB of RAM. The certificates have `split` lists of up to 40 pairs and
+`shifts` lists of up to 32,768 pairs (Definitions of up to 300 kB on one line): `coqc` built with OCaml 4.x
+overflows the default 8 MB stack on the largest ones, so `scripts/build.sh` raises the stack limit.
