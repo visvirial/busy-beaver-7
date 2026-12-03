@@ -43,3 +43,42 @@ and lets anyone re-check the GPU result without Coq.
 
 Not included on purpose: the internal columns of the gpulin output that only describe which detector slot
 fired (`q a b hash src`), and the compute-host column of the internal result files.
+
+## Bouncer certificates (`certs/bouncers/`)
+
+`certs/bouncers/<shard>.certs.gz` (shards `s0000` ... `s0999`, gzip-compressed text) hold one line per machine
+proven by the bouncer checker, 351,200 machines in total. The input of the bouncer run were the 12,422,945 holdouts
+that the gpulin scan left undecided (`UNKNOWN` rows of the main scan and the rows of the `OUT` rerun that are not
+`TC`, `CYCLER` or `HALT`), cut into 1000 stride slices `s0000` ... `s0999`; the lines are in the order the bouncer decider
+(`bouncer7`, a 7-state port of meithecatte's bouncer decider `beaver/src/decider/bouncers.rs` in the busycoq
+repository, which produces certificates for busycoq's `Bouncers.v`) wrote them. Format
+(space-separated, exactly as `bouncer7 --certs` prints it):
+
+```
+<tm> <dir> <n0> <n1> [(w, r); ...] [(k, n); ...]
+```
+
+| field | meaning |
+|---|---|
+| `tm` | the machine, standard text format (7 groups, `---` = undefined transition) |
+| `dir` | `L`: the machine bounces at the left end of the tape; `R`: the same for the mirrored machine |
+| `n0` | concrete steps from the blank tape to the start configuration (head at the edge, reading a blank) |
+| `n1` | symbolic steps of one bounce cycle |
+| `[(w, r); ...]` | `split`: how the tape beside the head is cut into a symbolic tape: `w` plain cells, then a repeated block of `r` cells, and so on (the rest is plain) |
+| `[(k, n); ...]` | `shifts`: one entry per shift rule used during the `n1` symbolic steps, in order: tail length `k`, proven by `n` concrete steps |
+
+Each line becomes one lemma `~halts (TM_from_str "<tm>") c0` proven with
+`verify_bouncer_t72i_correct _ <dir> <n0> <n1> <split> <shifts>` (coq/framework/README.md). All values are hints: a
+wrong one makes `Qed` fail.
+
+The proof files are not committed. `scripts/gen_bouncers.py render` writes them to `_build/bouncers/<shard>/` (about
+2.2 GB of text; `scripts/build.sh` does this automatically); the packing into files (sorted by estimated Qed time,
+files of about 60 s on the reference machine, at most 100 lemmas) is a deterministic function of the certificate
+lines. `certs/bouncers/files.tsv` is the manifest: one row per proof file (`file lemmas est_ms sha256`; `est_ms` is
+the estimated compile time on the reference machine), and a first line `# machines <count> sha256 <hash>` with the
+number of machines and the sha256 of their sorted list (one machine per line). `scripts/gen_bouncers.py` refuses to
+write a file whose text differs from the manifest, and `scripts/check_sources.py` re-renders every file and compares.
+`scripts/gen_bouncers.py locate <tm>` prints the file and lemma of a machine.
+
+`scripts/make_bouncer_certs.py` built this directory from the result tree of the bouncer run (it requires that every
+certificate's lemma was compiled successfully in that run and copies the lines unchanged).
