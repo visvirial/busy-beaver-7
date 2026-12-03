@@ -1,7 +1,10 @@
 # ci: quick checks on every push and pull request (a few minutes).
-#   - repository audit (scripts/check_sources.py) and a scan for private paths / host names
-#   - busycoq dependencies + 7-state framework + bitpack checker built with Coq 8.20.1 (official coqorg/coq image)
-#   - a small pseudo-random sample of lemmas (seeded by the commit SHA) compiled and checked with check_log.py
+#   - repository audit (scripts/check_sources.py, including the re-rendering of every bouncer proof file from
+#     certs/bouncers/ against the manifest) and a scan for private paths / host names
+#   - busycoq dependencies + 7-state framework + bitpack and bouncer checkers built with Coq 8.20.1 (official coqorg/coq
+#     image)
+#   - a small pseudo-random sample of lemmas of both kinds (seeded by the commit SHA) compiled and checked with
+#     check_log.py
 # The full, incremental verification of every proof file is verify.yml.
 name: ci
 
@@ -44,19 +47,21 @@ jobs:
           "$bin/coqc" --print-version
           echo "busycoq at $(git -C busycoq rev-parse HEAD)"
 
-      - name: "Repository audit (check_sources.py - proofs == gen_bitpack.py rendering of certs/)"
+      - name: "Repository audit (check_sources.py - proofs == rendering of certs/, bouncer manifest == rendering of certs/bouncers/)"
         run: python3 scripts/check_sources.py .
 
       - name: No private paths or host names
         run: scripts/ci/check_private.sh .
 
-      - name: Build busycoq dependencies and the framework (BB72, Individual72, TC72, Chunk, BP, BPTC)
+      - name: Build busycoq dependencies and the framework (BB72, Individual72, TC72, Chunk, BP, BPTC, Bouncers*)
         run: scripts/build.sh -j 4 --framework-only
 
       - name: Compile a sample of lemmas
         env:
           SEED: ${{ github.sha }}
         run: |
-          python3 scripts/ci/sample.py "$SEED" _build/ci/ci_sample.v --lemmas 3
-          scripts/build.sh -j 4 --reuse-lib --no-source-check --timeout 900 _build/ci/ci_sample.v
-          grep -E 'Finished transaction' _build/logs/_other/ci_sample.log
+          python3 scripts/ci/sample.py "$SEED" _build/ci/ci_sample.v --lemmas 3 \
+            --bouncer-out _build/ci/ci_sample_bouncers.v --bouncer-lemmas 2
+          scripts/build.sh -j 4 --reuse-lib --no-source-check --timeout 900 \
+            _build/ci/ci_sample.v _build/ci/ci_sample_bouncers.v
+          grep -E 'Finished transaction' _build/logs/_other/ci_sample.log _build/logs/_other/ci_sample_bouncers.log

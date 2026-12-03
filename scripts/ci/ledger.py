@@ -13,18 +13,34 @@ Verification key of a proof file coq/proofs/<shard>/<file>.v: sha256 of the text
     BPTC.v <sha256>
     busycoq <commit pinned by the busycoq submodule (git ls-tree HEAD busycoq)>
     coq <first line of `coqc --print-version`>
-(one item per line, each line ending in a newline; the framework files are those of coq/framework/). A file whose
+(one item per line, each line ending in a newline; the framework files are those of coq/framework/).
+Bouncer proof files (file id bouncers/<shard>/<file>, rendered by scripts/gen_bouncers.py into
+_build/bouncers/<shard>/<file>.v) have a key of their own format, over the files they depend on:
+    bb7-verify-key v3-bouncer
+    proof <sha256 of the rendered .v, as listed in certs/bouncers/files.tsv>
+    BB72.v <sha256>
+    Individual72.v <sha256>
+    BouncersVM.v <sha256>
+    BouncersVM72.v <sha256>
+    BouncersVMT72.v <sha256>
+    BouncersT72I.v <sha256>
+    busycoq <commit>
+    coq <first line of `coqc --print-version`>
+(scripts/build.sh renders a bouncer file only if its sha256 equals the manifest, so the key covers the compiled
+text; scripts/check_sources.py checks the manifest against the rendering of certs/bouncers/). A file whose
 key is in the ledger was compiled by that exact Coq on exactly these sources and passed scripts/check_log.py; any
 change of any input gives a new key. (v1 keys, used with busycoq's TC.v proofs until 2026-12, also hashed a .idx
 file and only the first three framework files; no v2 key equals a v1 key.)
 
 Cost of a file: its estimated compile time on the reference machine in milliseconds, from the certificate rows
-(scripts/gen_bitpack.py: est_bp per lemma + 0.7 s per file). The planner multiplies it by --factor (runner seconds
+(scripts/gen_bitpack.py: est_bp per lemma + 0.7 s per file; bouncer files: the est_ms column of the manifest,
+scripts/gen_bouncers.py). The planner multiplies it by --factor (runner seconds
 per reference second; the merge summary reports the measured ratio).
 
 Ledger (verified/ledger.tsv on branch ci-verified): header line, then one row per verified key:
     key  file  lemmas  seconds  date  run
-(file = <shard>/<file> under coq/proofs without .v; seconds = coqc wall time of that file on one core).
+(file = <shard>/<file> under coq/proofs without .v, or bouncers/<shard>/<file>; seconds = coqc wall time of that file
+on one core).
 
 usage:
   ledger.py keys --coq-version V [--root R]                     -> TSV: file key lemmas cost (reference ms)
@@ -42,6 +58,7 @@ import argparse, collections, datetime, glob, hashlib, json, os, subprocess, sys
 
 ROOT_DEFAULT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 FRAMEWORK = ('BB72.v', 'Individual72.v', 'TC72.v', 'Chunk.v', 'BP.v', 'BPTC.v')
+FRAMEWORK_BOUNCER = ('BB72.v', 'Individual72.v', 'BouncersVM.v', 'BouncersVM72.v', 'BouncersVMT72.v', 'BouncersT72I.v')
 HEADER = 'key\tfile\tlemmas\tseconds\tdate\trun\n'
 
 
@@ -62,7 +79,7 @@ def keys(root, coq_version):
     fw = ''.join('%s %s\n' % (f, sha(os.path.join(root, 'coq', 'framework', f))) for f in FRAMEWORK)
     tail = fw + 'busycoq %s\ncoq %s\n' % (busycoq_commit(root), coq_version.strip().split('\n')[0])
     sys.path.insert(0, os.path.join(root, 'scripts'))
-    import gen_bitpack
+    import gen_bitpack, gen_bouncers
     bad = []
     _, _, ests = gen_bitpack.plan(root, bad)
     if bad:
@@ -76,6 +93,13 @@ def keys(root, coq_version):
         text = 'bb7-verify-key v2\nproof %s\n' % sha(v) + tail
         n = open(v).read().count('\nLemma ')
         res.append((rel, hashlib.sha256(text.encode()).hexdigest(), n, int(round(ests[rel][1] * 1000))))
+    man, _, _ = gen_bouncers.read_manifest(root)
+    if man:
+        fwb = ''.join('%s %s\n' % (f, sha(os.path.join(root, 'coq', 'framework', f))) for f in FRAMEWORK_BOUNCER)
+        tailb = fwb + 'busycoq %s\ncoq %s\n' % (busycoq_commit(root), coq_version.strip().split('\n')[0])
+        for fid, (n, est_ms, h) in sorted(man.items()):
+            text = 'bb7-verify-key v3-bouncer\nproof %s\n' % h + tailb
+            res.append(('bouncers/' + fid, hashlib.sha256(text.encode()).hexdigest(), n, est_ms))
     return res
 
 
@@ -179,7 +203,10 @@ def cmd_job(a):
     if a.timeout:     # per-file time limit: 3x the largest estimate of the job, at least 30 min
         print(max(1800, 3 * j['max_file_s'])); return
     for f in j['files']:
-        print(os.path.join(a.root, 'coq', 'proofs', f + '.v'))
+        if f.startswith('bouncers/'):     # rendered by scripts/build.sh (scripts/gen_bouncers.py) before compiling
+            print(os.path.join(a.root, '_build', f + '.v'))
+        else:
+            print(os.path.join(a.root, 'coq', 'proofs', f + '.v'))
 
 
 def cmd_collect(a):

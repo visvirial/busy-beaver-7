@@ -1,11 +1,15 @@
 # verify: incremental full verification of every proof file with Coq 8.20.1 (coqorg/coq image).
 #
-# A proof file is verified once per verification key (scripts/ci/ledger.py: sha256 over the .v, the six framework
-# files, the pinned busycoq commit and the Coq version). Verified keys are kept in a ledger, stored both in
-# the Actions cache and on the branch ci-verified (verified/ledger.tsv, verified/summary.md); main is never written.
-#   plan    pending = all proof files minus the ledger, bin-packed into <= 200 jobs of <= 5 h estimated each
-#           (cost = estimated compile time on the reference machine from the certificate rows, scripts/gen_bitpack.py:
-#           0.29 s + T/1.15e8 + P/6.8e7 per lemma + 0.7 s per file, times a runner factor (default 2.0), 4 cores)
+# A proof file is verified once per verification key (scripts/ci/ledger.py: sha256 over the .v, the framework
+# files it depends on, the pinned busycoq commit and the Coq version). Verified keys are kept in a ledger, stored both
+# in the Actions cache and on the branch ci-verified (verified/ledger.tsv, verified/summary.md); main is never written.
+# Proof files are the committed coq/proofs/**/*.v (bitpack checker) and the bouncer files bouncers/<shard>/<file>,
+# which are not committed: scripts/build.sh renders them from certs/bouncers/ with scripts/gen_bouncers.py and
+# refuses any rendering whose sha256 differs from the manifest certs/bouncers/files.tsv (the key covers that sha256).
+#   plan    pending = all proof files minus the ledger, bin-packed into <= 200 jobs of 2 h to 5 h estimated each
+#           (cost = estimated compile time on the reference machine: scripts/gen_bitpack.py, 0.29 s + T/1.15e8 +
+#           P/6.8e7 per lemma + 0.7 s per file, resp. the est_ms column of certs/bouncers/files.tsv; times a runner
+#           factor (default 2.0), 4 cores)
 #   verify  one matrix job per bin: compile 4 files in parallel, check every log with check_log.py, upload the
 #           newly verified keys (also on timeout)
 #   merge   append the uploaded keys to the ledger, save it, commit it to ci-verified, write the summary;
@@ -84,7 +88,7 @@ jobs:
           python3 scripts/ci/ledger.py union plan/ledger-base.tsv ledger-cache/ledger.tsv plan/ledger-branch.tsv
           python3 scripts/ci/ledger.py keys --coq-version "$COQ_VERSION" > plan/keys.tsv
           python3 scripts/ci/ledger.py plan --ledger plan/ledger-base.tsv --coq-version "$COQ_VERSION" \
-            --out plan/plan.json --max-jobs "$MAX_JOBS" --factor "$FACTOR" --cores 4 --job-hours 5
+            --out plan/plan.json --max-jobs "$MAX_JOBS" --factor "$FACTOR" --cores 4 --job-hours 5 --min-job-hours 2
 
       - uses: actions/upload-artifact@v4
         if: steps.plan.outputs.pending != '0'
