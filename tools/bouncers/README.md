@@ -1,0 +1,118 @@
+# Bouncer decider tools
+
+The programs that produced `certs/bouncers/`: the decider `bouncer7`, the exact prefilter `bpf`, the independent
+certificate simulator `certsim`, the Coq batch runner `bbatch.py` of the bouncer run, and the glue that runs one
+shard (`make_shards.py`, `run_shard.sh`). The sources are exact copies of the ones the run used (the comments are the
+original working notes); `build.sh`, `make_shards.py`, `run_shard.sh` and `test/` were written for this directory
+and do the same as the run's own scripts without their host management. None of this is trusted by the Coq claim:
+every certificate is checked in Coq by `verify_bouncer_t72i_correct` (`coq/framework/BouncersT72I.v`).
+
+| file | role |
+|---|---|
+| `bouncer7/` | Rust crate: 7-state port of meithecatte's bouncer decider (`beaver/src/decider/bouncers.rs` in busycoq) with a batch CLI; writes one certificate line `tm dir n0 n1 [(w, r); ...] [(k, n); ...]` per decided machine (`--certs`) |
+| `bouncer7/split_bits.patch` | the change from the plain port to the version used in the run (already applied in `bouncer7/src/`): bit-packed record tapes and an exactly equivalent bit-parallel `split_tapes`; `BOUNCER7_SLOWSPLIT=1` selects the original code at run time |
+| `bpf.c` | exact prefilter: reproduces `bouncer7`'s record detection and candidate enumeration (`find_progressions`) without tape copies and without `split`; with `--first` it stops at the first candidate. `bouncer7` can only decide a machine that has a candidate, so dropping the machines with none loses nothing |
+| `certsim.c` | independent plain simulator (no code shared with `bouncer7` or busycoq) that replays a certificate: no halt within the step budget, the head at the edge reading a blank after `n0` steps, and the tape matching the split pattern again with growing repetition counts |
+| `bbatch.py` | Coq batches: `gen` renders the lemmas of a certificate file (checker `t72i`), `run` compiles them (splitting a failing file down to the failing lemma), `check` re-renders every lemma from the certificates and checks the logs (`Closed under the global context`) and that every proven machine is a line of the input |
+| `make_shards.py` | the stride split of the input list into shards `s0000` ... `s0999` |
+| `run_shard.sh` | one shard: `bpf --first` -> `bouncer7` -> `bbatch.py` gen/run/check -> spot check of the prefilter -> `certsim` sample -> (stage 1) input list of stage 2 |
+| `build.sh` | builds `bpf`, `certsim`, `bouncer7` (and with `--static` the static `bpf.static`, `certsim.static`) into `bin/` |
+| `test/run_test.sh` | regression test on 14 machines of shard `s0000` (both stages) against the rows of the run; run by CI |
+
+## Building
+
+Requirements: x86-64 Linux, GCC, rustup (the toolchain is pinned in `bouncer7/rust-toolchain.toml`), and network
+access for cargo on the first build (the dependency versions are pinned in `bouncer7/Cargo.lock`).
+
+```sh
+rustup toolchain install nightly-2026-11-26 --profile minimal
+tools/bouncers/build.sh            # bin/bpf, bin/certsim, bin/bouncer7, prints the sha256
+tools/bouncers/build.sh --static   # also bin/bpf.static, bin/certsim.static
+tools/bouncers/test/run_test.sh    # about 30 s, peak RSS about 2.5 GB
+```
+
+| binary | build | sha256 of the binary used in the run |
+|---|---|---|
+| `bpf` | `gcc -O3 -march=x86-64-v3 -pthread -o bpf bpf.c` | `0a7f97673f083e6d034412465b4d84b344b52138789bac47479989e7f423f36c` |
+| `certsim` | `gcc -O2 -o certsim certsim.c` | `143faa6ba502bb4426dc68d95c8d5432016feb5f863257f48a63c3aaa7ba9dfa` |
+| `bpf.static` | as `bpf`, plus `-static` | `17b81123243ec339d03b1e5a608e70129c050aed614f33f23bfb7fe1a886f20f` |
+| `certsim.static` | as `certsim`, plus `-static` | `f0dec81b232df6db39a72bfb151ad631b9ce83272ae2361c4848bd102b6b564d` |
+| `bouncer7` | `cargo build --release --locked` with rustc 1.102.0-nightly (6c709eb42 2026-11-25) = `nightly-2026-11-26` | `c2ecaa87ca3576c203e9d7eb19a20242c5484135180905037cbbe914dc49a2eb` |
+
+- The four C binaries were built with GCC 15.3.0 (Ubuntu 15.3.0-4ubuntu1, glibc 2.44 headers) and are
+  bit-reproducible with that compiler: rebuilding from this directory gives the sha256 values above. Other
+  compilers give other binaries with the same output. `bpf` needs a CPU with AVX2 and BMI2 (x86-64-v3) at run time.
+  The dynamic binaries need glibc >= 2.38; the static copies were used on hosts with an older glibc.
+- `bouncer7` embeds absolute paths (the build directory in the debug info, which also enters some symbol hashes,
+  and the cargo registry path in one panic message of a dependency), so its sha256 depends on where it is built.
+  Rebuilt from this directory on the original build host with the same toolchain, the binary differs from the run's
+  only in the symbol table and debug sections: after `objcopy --strip-all --remove-section=.note.gnu.build-id` both
+  are byte-identical (`.text`, `.rodata`, `.data.rel.ro` and `.data` identical). Elsewhere, check the output instead
+  (`test/run_test.sh`).
+- Stable rustc 1.100.0 crashed (LLVM SIGSEGV) on this crate on the build host, hence the nightly. An earlier build
+  of the plain port (without `split_bits.patch`, stable 1.100.0, sha256 `e133c4e4c1312e92...`) gives the same
+  output on every test set below (with the patched binary, `BOUNCER7_SLOWSPLIT=1` selects the original split code).
+- Rust unit tests: `cd tools/bouncers/bouncer7 && cargo test --release`.
+
+## Reproducing the bouncer certificates
+
+The input is the list of the 12,422,945 machines that the GPU scan left undecided: the main-scan rows with status
+`UNKNOWN` plus the rows of the `OUT` rerun (`SPANMAX = 2^20`) whose status is not `TC`, `CYCLER` or `HALT`, in scan
+order (md5 of the lines `8d94f0c7b3ccaeffb350d164cae15906`; see tools/README.md for the scan).
+
+```sh
+scripts/build.sh --framework-only                     # _build/lib: busycoq deps + framework (Coq 8.20.1)
+tools/bouncers/build.sh
+tools/bouncers/make_shards.py residual.txt shards     # 1000 stride shards s0000.txt ... s0999.txt (~12,423 machines)
+# stage 1, one single-threaded job per shard (run each in a memory-limited cgroup, about 3 GB)
+tools/bouncers/run_shard.sh s3 shards/s0000.txt results/s0000/s3
+# stage 2, on the list written by stage 1 (results/<shard>/s3/s4in.txt), about 4 GB per job
+tools/bouncers/run_shard.sh s4 results/s0000/s3/s4in.txt results/s0000/s4
+# certs/bouncers/ from all shards, then the manifest
+scripts/make_bouncer_certs.py results --mode s3
+scripts/gen_bouncers.py manifest
+```
+
+Settings of the two stages (`run_shard.sh`):
+
+| | stage 1 (`s3`) | stage 2 (`s4`) |
+|---|---|---|
+| input | every machine of the shard | stage-1 `UNDECIDED` machines with at least 5,000 records and at most 200 candidates (machines dropped by `bpf` count with 0 candidates and `bpf`'s record count) |
+| `bpf` | `--first --threads 1 --time-limit 100000000 --space-limit 262144 --max-record-mb 512` | `--first --threads 1 --time-limit 1000000000 --space-limit 1048576 --max-record-mb 2048` |
+| `bouncer7` (on the `bpf` survivors) | `--threads 1 --time-limit 100000000 --space-limit 262144 --max-record-mb 512 --certs dec.certs` | `--threads 1 --time-limit 1000000000 --space-limit 1048576 --max-record-mb 2048 --max-candidates 100 --certs dec.certs` |
+| Coq (`bbatch.py`) | `gen --n 30 --checker t72i --pa all`; `run --jobs 1 --noscope --timeout 3600` | `gen --n 10 --checker t72i --pa all`; `run --jobs 1 --noscope --timeout 7200` |
+| spot check / `certsim` | 5 dropped machines; `certsim 100000000` on 20 certificates | 3 dropped machines; `certsim 1000000000` on every certificate |
+| memory per job | 3 GB | 4 GB (records up to 2 GB plus the bit-packed copy) |
+
+All other `bouncer7` options are at their defaults (`--triples first --split greedy --cycle-factor 0`, cycle limit =
+time limit), i.e. the upstream algorithm. In both stages the space limit cannot be reached: the record cap bounds the
+visited span by `sqrt(2 * max_record_bytes) + 1` cells, so `bpf` is exactly equivalent to `bouncer7`'s candidate
+count there. Example cost (shard `s0000` of stage 1, 12,423 machines): `bpf` 594 core-seconds, `bouncer7` on the
+6,052 survivors 10,511 core-seconds, 359 machines decided, Coq 1,321 seconds for 12 files.
+
+The run checked, besides `run_shard.sh`'s own checks, that the shard files equal the stride split of the input
+(`shards.tsv`), that every Coq-proven statement's machine string is a line of the shard input, and that no machine
+was proven twice; `scripts/make_bouncer_certs.py` checks again that every certificate it takes has an `OK` lemma, that
+`decided.txt` is that set and that no machine occurs twice. The proof files of this repository are then rendered
+from `certs/bouncers/` by `scripts/gen_bouncers.py` (the same statements and proof scripts as `bbatch.py`'s; only
+the lemma names, the line layout and the packing into files differ) and compiled by `scripts/build.sh`.
+
+## Test sets of the decider
+
+Before the run, the patched `bouncer7` was compared with the plain port and with upstream `beaver`: BB(5) random
+machines (2,000,000, upstream limits: every column and certificate equal to upstream `beaver`), the 971 known BB(5)
+bouncers, 735,480 halting BB(5) machines (none decided), BB(5)/BB(6) champions and 107 halting 7-state machines
+(none decided), 2,000 random machines of the input with the stage-1 settings and 64 with the stage-2 settings (every
+column except the time and every certificate equal to the plain port). `bpf` was checked against `bouncer7` on about
+1.38 million decided machines (none dropped). `certsim` and Coq were run on the certificates as described above.
+
+## Provenance and license
+
+- `bouncer7/src/bouncers.rs` and `bouncer7/src/turing.rs` are ported from busycoq's `beaver` (`beaver/src/decider/bouncers.rs`
+  and `beaver/src/turing.rs`, by Maja Kądziołka / @meithecatte, busycoq commit `608ee6cb`); the header of each file
+  lists the changes of the port. busycoq, including `beaver`, is MIT-licensed; its license text is
+  [LICENSES/busycoq-MIT.txt](../../LICENSES/busycoq-MIT.txt) and applies to these two files.
+- `bouncer7/src/main.rs`, `split_bits.patch`, `bpf.c` (which follows the logic of `bouncers.rs`), `certsim.c`,
+  `bbatch.py` and the scripts were written for this project and are under the repository's MIT license.
+- The crate's dependencies (`array-init`, `bumpalo`, `enum-map`, `itertools`, at the versions of `Cargo.lock`)
+  are downloaded by cargo from crates.io and are not included here.

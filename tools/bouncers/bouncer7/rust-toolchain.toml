@@ -1,0 +1,5 @@
+# The binary of the bouncer run was built with this nightly (rustc 1.102.0-nightly 6c709eb42 2026-11-25).
+# Stable rustc 1.100.0 crashed (LLVM SIGSEGV) on the patched crate on the build host.
+[toolchain]
+channel = "nightly-2026-11-26"
+profile = "minimal"

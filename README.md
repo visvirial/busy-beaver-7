@@ -142,7 +142,8 @@ certs/           <shard>.tsv, one row per proven machine: gpulin certificate + C
 certs/bouncers/  <shard>.certs.gz, one bouncer certificate per proven machine; files.tsv, the manifest of the
                  bouncer proof files (rendered into _build/bouncers/<shard>/<shard>_X<nnnn>.v, not committed)
 halters/         halting holdouts: halters.tsv (main scan), halters_ext.tsv (2^34-step search on sampled machines), see halters/README.md
-tools/           the decider, independent checkers and the generators that produced this repository
+tools/           the decider, independent checkers and the generators that produced this repository;
+                 tools/bouncers/: the bouncer decider bouncer7, its prefilter bpf and the scripts of the bouncer run
 scripts/         make_certs.py (builds certs/ from the gpulin rows and the tcplan budgets), gen_bitpack.py (renders
                  coq/proofs/ from certs/), make_bouncer_certs.py (builds certs/bouncers/ from the bouncer run),
                  gen_bouncers.py (renders the bouncer proof files, manifest, locate), build.sh (compile + axiom
@@ -279,6 +280,37 @@ See [tools/README.md](tools/README.md): `gpulin.cu` (CUDA) and `linref3.c` (CPU 
 for bit), `certcheck.c`, `hsim.c`, `tcplan.c` (Coq budget planner), `gen_coq.py` (the `TC.v` proof file generator of
 the compute hosts) and `gen_chunk.py`.
 
+## Reproducing the bouncer certificates (optional)
+
+The sources of the bouncer run are in [tools/bouncers/](tools/bouncers/README.md): `bouncer7` (Rust, the decider),
+`bpf` (C, exact prefilter), `certsim` (C, independent certificate simulator), `bbatch.py` (Coq batches) and the
+per-shard job `run_shard.sh`. Build (GCC; rustup with the nightly pinned in
+`tools/bouncers/bouncer7/rust-toolchain.toml`) and test:
+
+```sh
+rustup toolchain install nightly-2026-11-26 --profile minimal
+tools/bouncers/build.sh             # gcc -O3 -march=x86-64-v3 -pthread bpf.c; gcc -O2 certsim.c; cargo build --release --locked
+tools/bouncers/test/run_test.sh     # 14 machines of shard s0000, both stages, against the rows of the run
+```
+
+With GCC 15.3.0 `bpf` and `certsim` are bit-identical to the binaries of the run (sha256 `0a7f9767...` and
+`143faa6b...`); `bouncer7` (sha256 `c2ecaa87...` in the run, rustc 1.102.0-nightly 2026-11-25) embeds its build
+path, so a rebuild elsewhere is checked by its output (the CI job `bouncer-tools` does this on every push). Then,
+from the list of the 12,422,945 machines left undecided by the GPU scan:
+
+```sh
+scripts/build.sh --framework-only
+tools/bouncers/make_shards.py residual.txt shards                                   # s0000 ... s0999
+tools/bouncers/run_shard.sh s3 shards/s0000.txt results/s0000/s3                    # stage 1, every shard
+tools/bouncers/run_shard.sh s4 results/s0000/s3/s4in.txt results/s0000/s4          # stage 2, every shard
+scripts/make_bouncer_certs.py results --mode s3 && scripts/gen_bouncers.py manifest
+```
+
+Stage 1: `bpf --first` and `bouncer7` with `--time-limit 100000000 --space-limit 262144 --max-record-mb 512`, Coq
+files of 30 lemmas. Stage 2 (stage-1 `UNDECIDED` machines with at least 5,000 records and at most 200 candidates):
+`--time-limit 1000000000 --space-limit 1048576 --max-record-mb 2048`, `bouncer7 --max-candidates 100`, Coq files
+of 10 lemmas. Details, expected sha256 values and the provenance of each file: tools/bouncers/README.md.
+
 ## Credits and license
 
 The Coq development builds on busycoq (originally by @meithecatte, BB6 branch and `TC.v` maintained by
@@ -294,7 +326,7 @@ and `TC.v` (the mirror lemmas follow `Flip.v`), and the four bouncer files build
 `TM.v` (busycoq's `Bouncers.v` and its dependencies are used unmodified from the submodule); busycoq is
 MIT-licensed, and its license
 text is included verbatim in [LICENSES/busycoq-MIT.txt](LICENSES/busycoq-MIT.txt), which applies to those derived
-parts. busycoq itself is used as a git submodule and is not redistributed here.
+parts and to `tools/bouncers/bouncer7/src/bouncers.rs` and `turing.rs` (ported from busycoq's `beaver`). busycoq itself is used as a git submodule and is not redistributed here.
 
 The three files of the 7-state instance (`BB72.v`, `Individual72.v`, `TC72.v`) have been proposed for inclusion in
 busycoq as [ccz181078/busycoq#126](https://github.com/ccz181078/busycoq/pull/126) (same content, without the license

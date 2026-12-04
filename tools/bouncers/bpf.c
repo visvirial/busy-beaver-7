@@ -1,0 +1,306 @@
+/* bpf.c -- exact candidates prefilter for bouncer7 (M3 GPU proto, 2026-12-01).
+ *
+ * Reproduces exactly the concrete record-detection run of bouncer7
+ * (port/bouncer7/src/bouncers.rs: RecordDetect + max_record_bytes cap) and
+ * the enumeration find_progressions(), but keeps only (steps, state, dir)
+ * per record (no tape copies, no split).  Output per machine:
+ *   tm  reason  records  sim_steps  candidates  time_s
+ * bouncer7 can only DECIDE a machine if candidates > 0, so rejecting
+ * candidates == 0 loses nothing (recall 100% by construction; validated
+ * against bouncer7 S2/S3 'candidates' column).
+ *
+ * usage: bpf [--time-limit N] [--space-limit N] [--max-record-mb N]
+ *            [--first] [--nomacro] [--check] [--threads N] INPUT [OUTPUT]
+ *   --first : stop the enumeration at the first candidate (filter mode;
+ *             candidates column is then 0/1).
+ *   --nomacro : plain one-step-per-iteration simulation (reference).
+ *   --check : also run the literal forward port of find_progressions and
+ *             print its count (cand_forward) next to the closed form.
+ */
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include <pthread.h>
+#include <time.h>
+
+static uint64_t TIME_LIMIT = 250000;
+static size_t SPACE_LIMIT = 1024;
+static uint64_t MAX_REC_BYTES = 0;
+static int FIRST = 0;
+
+enum { R_OK = 0, R_OOT, R_OOS, R_HALT, R_RM, R_ERR };
+static const char *RNAME[] = {"-", "OutOfTime", "OutOfSpace", "Halted", "RecordMemory", "ERROR"};
+
+/* transition: bit0 write, bit1 dir(1=R), bits2-4 next, 0xff = halt */
+static int parse_tm(const char *s, uint8_t tr[14]) {
+  for (int i = 0; i < 14; i++) tr[i] = 0xff;
+  int g = 0, len = strlen(s);
+  int p = 0;
+  while (p < len) {
+    if (g >= 7) return -1;
+    for (int b = 0; b < 2; b++) {
+      if (p + 3 > len) return -1;
+      const char *c = s + p;
+      uint8_t t = 0xff;
+      if (!(c[0] == '-' || c[1] == '-' || c[2] == '-' || c[2] == 'Z' || c[2] == 'H')) {
+        if ((c[0] != '0' && c[0] != '1') || (c[1] != 'L' && c[1] != 'R') || c[2] < 'A' || c[2] > 'G') return -1;
+        t = (c[0] - '0') | ((c[1] == 'R') << 1) | ((c[2] - 'A') << 2);
+      }
+      tr[g * 2 + b] = t;
+      p += 3;
+    }
+    g++;
+    if (p < len) { if (s[p] != '_') return -1; p++; }
+  }
+  return 0;
+}
+
+typedef struct { uint64_t *t; uint8_t *sd; size_t cap; uint8_t *tape; } work_t;
+
+/* records: t[i] = steps_taken, sd[i] = state<<1 | dir(1=R) */
+static int simulate(const uint8_t tr[14], work_t *w, size_t *nrec, uint64_t *steps_out) {
+  uint8_t *tape = w->tape;
+  memset(tape, 0, SPACE_LIMIT);
+  size_t pos = SPACE_LIMIT / 2, left = pos, right = pos;
+  unsigned st = 0;
+  uint64_t steps = 0, recbytes = 0;
+  size_t n = 0;
+  int reason = R_OOT;
+  while (steps < TIME_LIMIT) {
+    steps++;
+    if (pos >= SPACE_LIMIT) { reason = R_OOS; break; }
+    uint8_t c = tr[st * 2 + tape[pos]];
+    if (c == 0xff) { reason = R_HALT; break; }
+    tape[pos] = c & 1;
+    pos += (c & 2) ? 1 : (size_t)-1;
+    st = c >> 2;
+    if (pos > right || pos < left) {  /* pos < left also catches wraparound below 0 */
+      int dirR = pos > right && pos != (size_t)-1;
+      if (pos == (size_t)-1) dirR = 0;
+      if (n == w->cap) {
+        w->cap *= 2;
+        w->t = realloc(w->t, w->cap * sizeof(uint64_t));
+        w->sd = realloc(w->sd, w->cap);
+      }
+      w->t[n] = steps;
+      w->sd[n] = (uint8_t)((st << 1) | dirR);
+      recbytes += right - left + 1;
+      n++;
+      if (dirR) right = pos; else left = pos;
+      if (MAX_REC_BYTES && recbytes > MAX_REC_BYTES) { reason = R_RM; break; }
+    }
+  }
+  *nrec = n;
+  *steps_out = steps;
+  return reason;
+}
+
+
+/* Macro-step version: tape bit-packed, aligned 8-cell windows.  A window is
+ * crossed with one table lookup only when it and both exit cells lie inside the
+ * visited interval [left, right] (no record can happen inside it); near
+ * the edges and at the time limit the run single-steps.  Result is
+ * identical to simulate() (validated). */
+static int USE_MACRO = 1;
+static void build_table(const uint8_t tr[14], uint32_t *tbl) {
+  for (unsigned st0 = 0; st0 < 7; st0++)
+    for (unsigned w0 = 0; w0 < 256; w0++)
+      for (unsigned h0 = 0; h0 < 8; h0++) {
+        unsigned st = st0, w = w0; int h = h0; unsigned n = 0; uint32_t e = 0;
+        for (;;) {
+          uint8_t c = tr[st * 2 + ((w >> h) & 1)];
+          if (c == 0xff) break;              /* halts inside: invalid */
+          w = (w & ~(1u << h)) | ((unsigned)(c & 1) << h);
+          h += (c & 2) ? 1 : -1;
+          st = c >> 2;
+          n++;
+          if (h < 0 || h > 7) { e = 1u | (w << 1) | (st << 9) | ((unsigned)(h > 7) << 12) | (n << 13); break; }
+          if (n >= 1000) break;               /* long loop inside the window: invalid */
+        }
+        tbl[(st0 << 11) | (w0 << 3) | h0] = e;
+      }
+}
+
+static int simulate_macro(const uint8_t tr[14], const uint32_t *tbl, work_t *w, size_t *nrec, uint64_t *steps_out) {
+  uint8_t *tape = w->tape;
+  size_t nbytes = (SPACE_LIMIT + 7) / 8 + 1;
+  memset(tape, 0, nbytes);
+  size_t pos = SPACE_LIMIT / 2, left = pos, right = pos;
+  unsigned st = 0;
+  uint64_t steps = 0, recbytes = 0;
+  size_t n = 0;
+  int reason = R_OOT;
+  while (steps < TIME_LIMIT) {
+    size_t b = pos >> 3, base = b << 3;
+    if (pos < SPACE_LIMIT && base > left && base + 8 <= right) { /* exits land inside [left,right] */
+      uint32_t e = tbl[(st << 11) | ((unsigned)tape[b] << 3) | (pos & 7)];
+      uint64_t ns = e >> 13;
+      if ((e & 1) && steps + ns <= TIME_LIMIT) {
+        tape[b] = (uint8_t)(e >> 1);
+        st = (e >> 9) & 7;
+        pos = (e & (1u << 12)) ? base + 8 : base - 1;
+        steps += ns;
+        continue;
+      }
+    }
+    steps++;
+    if (pos >= SPACE_LIMIT) { reason = R_OOS; break; }
+    unsigned o = pos & 7;
+    uint8_t c = tr[st * 2 + ((tape[b] >> o) & 1)];
+    if (c == 0xff) { reason = R_HALT; break; }
+    tape[b] = (uint8_t)((tape[b] & ~(1u << o)) | ((c & 1u) << o));
+    pos += (c & 2) ? 1 : (size_t)-1;
+    st = c >> 2;
+    if (pos > right || pos < left) {
+      int dirR = (c & 2) != 0;
+      if (n == w->cap) {
+        w->cap *= 2;
+        w->t = realloc(w->t, w->cap * sizeof(uint64_t));
+        w->sd = realloc(w->sd, w->cap);
+      }
+      w->t[n] = steps;
+      w->sd[n] = (uint8_t)((st << 1) | dirR);
+      recbytes += right - left + 1;
+      n++;
+      if (dirR) right = pos; else left = pos;
+      if (MAX_REC_BYTES && recbytes > MAX_REC_BYTES) { reason = R_RM; break; }
+    }
+  }
+  *nrec = n;
+  *steps_out = steps;
+  return reason;
+}
+
+/* exact port of find_progressions(); returns number of (i,k) progressions */
+static uint64_t count_progressions(const uint64_t *t, const uint8_t *sd, size_t R, int first) {
+  uint64_t cnt = 0;
+  for (size_t k = 1; k <= R / 3; k++) {
+    for (size_t i0 = 0; i0 < k; i0++) {
+      size_t i = i0;
+      while (i + 3 * k < R) {
+        uint8_t key = sd[i];
+        /* need records i, i+k, i+2k matching for the first 2nd difference */
+        if (sd[i + k] != key || sd[i + 2 * k] != key) { i += k; continue; }
+        int64_t diff = (int64_t)(t[i + 2 * k] - t[i + k]) - (int64_t)(t[i + k] - t[i]);
+        size_t length = 0;
+        size_t j = i + 3 * k; /* next record to test */
+        while (j < R && sd[j] == key &&
+               (int64_t)(t[j] - t[j - k]) - (int64_t)(t[j - k] - t[j - 2 * k]) == diff) {
+          length++;
+          j += k;
+        }
+        size_t next_index = i + (length + 3) * k;
+        if (length > 0 && next_index >= R) {
+          cnt++;
+          if (first) return cnt;
+          break;
+        } else {
+          i += k * (length + 1);
+        }
+      }
+    }
+  }
+  return cnt;
+}
+
+
+/* Equivalent closed form: find_progressions yields a progression for
+ * (k, residue) iff the LAST four records of that residue class
+ * (e-3k, e-2k, e-k, e with e in [R-k, R-1]) have the same (state, dir) and
+ * equal second differences of steps_taken.  (Proof in README.txt; checked
+ * against the forward port on all inputs with --check.)  O(R^2/18). */
+static uint64_t count_fast(const uint64_t *t, const uint8_t *sd, size_t R, int first) {
+  uint64_t cnt = 0;
+  for (size_t k = 1; k <= R / 3; k++) {
+    for (size_t e = R - k; e < R; e++) {
+      if (e < 3 * k) continue;
+      uint8_t key = sd[e];
+      if (sd[e - k] != key || sd[e - 2 * k] != key || sd[e - 3 * k] != key) continue;
+      uint64_t a = t[e - 3 * k], b = t[e - 2 * k], c = t[e - k], d = t[e];
+      if ((int64_t)(c - b) - (int64_t)(b - a) == (int64_t)(d - c) - (int64_t)(c - b)) {
+        cnt++;
+        if (first) return cnt;
+      }
+    }
+  }
+  return cnt;
+}
+static int CHECK = 0;
+
+static char **lines; static size_t nlines;
+static char **outs;
+static size_t next_job = 0;
+static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+
+static double now(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
+
+static void *worker(void *arg) {
+  (void)arg;
+  work_t w; w.cap = 1 << 16; w.t = malloc(w.cap * 8); w.sd = malloc(w.cap); w.tape = malloc(SPACE_LIMIT + 16); uint32_t *tbl = malloc(7 * 2048 * sizeof(uint32_t));
+  for (;;) {
+    pthread_mutex_lock(&mu); size_t j = next_job++; pthread_mutex_unlock(&mu);
+    if (j >= nlines) break;
+    uint8_t tr[14];
+    char buf[256];
+    double t0 = now();
+    if (parse_tm(lines[j], tr)) { snprintf(buf, sizeof buf, "%s\tERROR\t0\t0\t0\t0\t0\n", lines[j]); outs[j] = strdup(buf); continue; }
+    size_t R; uint64_t steps;
+    int reason;
+    if (USE_MACRO) { build_table(tr, tbl); reason = simulate_macro(tr, tbl, &w, &R, &steps); }
+    else reason = simulate(tr, &w, &R, &steps);
+    double t1 = now();
+    uint64_t c = count_fast(w.t, w.sd, R, FIRST);
+    double t2 = now();
+    if (CHECK) {
+      double t3 = now();
+      uint64_t c2 = count_progressions(w.t, w.sd, R, FIRST);
+      double t4 = now();
+      snprintf(buf, sizeof buf, "%s\t%s\t%zu\t%llu\t%llu\t%.6f\t%.6f\t%llu\t%.6f\n", lines[j], RNAME[reason], R,
+               (unsigned long long)steps, (unsigned long long)c, t1 - t0, t2 - t1, (unsigned long long)c2, t4 - t3);
+    } else
+    snprintf(buf, sizeof buf, "%s\t%s\t%zu\t%llu\t%llu\t%.6f\t%.6f\n", lines[j], RNAME[reason], R,
+             (unsigned long long)steps, (unsigned long long)c, t1 - t0, t2 - t1);
+    outs[j] = strdup(buf);
+  }
+  free(w.t); free(w.sd); free(w.tape); free(tbl);
+  return NULL;
+}
+
+int main(int argc, char **argv) {
+  int threads = 1; const char *in = NULL, *out = NULL;
+  for (int a = 1; a < argc; a++) {
+    if (!strcmp(argv[a], "--time-limit")) TIME_LIMIT = (uint64_t)atof(argv[++a]);
+    else if (!strcmp(argv[a], "--space-limit")) SPACE_LIMIT = (size_t)atof(argv[++a]);
+    else if (!strcmp(argv[a], "--max-record-mb")) MAX_REC_BYTES = (uint64_t)atof(argv[++a]) << 20;
+    else if (!strcmp(argv[a], "--threads")) threads = atoi(argv[++a]);
+    else if (!strcmp(argv[a], "--first")) FIRST = 1;
+    else if (!strcmp(argv[a], "--nomacro")) USE_MACRO = 0;
+    else if (!strcmp(argv[a], "--check")) CHECK = 1;
+    else if (!in) in = argv[a]; else out = argv[a];
+  }
+  if (!in) { fprintf(stderr, "usage: bpf [--time-limit N] [--space-limit N] [--max-record-mb N] [--first] [--threads N] INPUT [OUTPUT]\n"); return 2; }
+  FILE *f = fopen(in, "r"); if (!f) { perror(in); return 1; }
+  size_t cap = 1024; lines = malloc(cap * sizeof *lines);
+  char *ln = NULL; size_t lc = 0;
+  while (getline(&ln, &lc, f) > 0) {
+    char tmbuf[256];
+    if (sscanf(ln, "%255s", tmbuf) != 1 || tmbuf[0] == '#') continue;
+    if (nlines == cap) { cap *= 2; lines = realloc(lines, cap * sizeof *lines); }
+    lines[nlines++] = strdup(tmbuf);
+  }
+  fclose(f);
+  outs = calloc(nlines, sizeof *outs);
+  double t0 = now();
+  pthread_t th[256]; if (threads > 256) threads = 256;
+  for (int i = 0; i < threads; i++) pthread_create(&th[i], NULL, worker, NULL);
+  for (int i = 0; i < threads; i++) pthread_join(th[i], NULL);
+  FILE *o = out ? fopen(out, "w") : stdout;
+  fprintf(o, "# bpf time_limit=%llu space_limit=%zu max_record_bytes=%llu first=%d macro=%d\n", (unsigned long long)TIME_LIMIT, SPACE_LIMIT, (unsigned long long)MAX_REC_BYTES, FIRST, USE_MACRO);
+  fprintf(o, CHECK ? "tm\treason\trecords\tsim_steps\tcandidates\tt_sim\tt_enum\tcand_forward\tt_forward\n" : "tm\treason\trecords\tsim_steps\tcandidates\tt_sim\tt_enum\n");
+  for (size_t j = 0; j < nlines; j++) fputs(outs[j], o);
+  if (out) fclose(o);
+  fprintf(stderr, "bpf: %zu machines, %.2f s wall, %d threads\n", nlines, now() - t0, threads);
+  return 0;
+}

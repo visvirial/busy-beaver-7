@@ -1,0 +1,14 @@
+[package]
+name = "bouncer7"
+version = "0.1.0"
+edition = "2021"
+description = "7-state port of meithecatte's beaver bouncers decider (busycoq/beaver/src/decider/bouncers.rs)"
+
+[dependencies]
+array-init = "2.1.0"
+bumpalo = "3.13.0"
+enum-map = "2.6.0"
+itertools = "0.12.1"
+
+[profile.release]
+debug = true
