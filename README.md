@@ -53,7 +53,7 @@ machine decided by stage 1 of the bouncer run has a bouncer proof here (stage 1 
 | shards | 129 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun) + 1000 bouncer shards (`s0000` ... `s0999`) |
 | machines in `certs/legacy.txt` (proven with `TC.v` instead) | 0 |
 | halting holdouts listed in [halters/](halters/) (not Coq-checked) | 6,009 |
-| long halters (2^30 < steps <= 2^34) found in a sample of 245,376 `UNKNOWN` machines ([halters/halters_ext.tsv](halters/halters_ext.tsv)) | 831 (estimated about 43,300 in the whole list, from the uniform part of the sample) |
+| long halters (2^30 < steps <= 2^34) found among 1,082,763 sampled `UNKNOWN` machines ([halters/halters_ext.tsv](halters/halters_ext.tsv)) | 3,302 (estimated about 43,300 in the whole list, from the uniform part of the sample) |
 
 Every proof file was compiled with Coq 8.20.1 and busycoq `d7ff927` by `scripts/build.sh` before the commit
 (source check, `coqc`, `scripts/check_log.py`): no failure, only the allowed axioms (none for the bouncer files). The
@@ -141,7 +141,7 @@ coq/proofs/      <shard>/<shard>_B<nnnn>.v, proof files rendered from certs/ (se
 certs/           <shard>.tsv, one row per proven machine: gpulin certificate + Coq budget (see certs/README.md)
 certs/bouncers/  <shard>.certs.gz, one bouncer certificate per proven machine; files.tsv, the manifest of the
                  bouncer proof files (rendered into _build/bouncers/<shard>/<shard>_X<nnnn>.v, not committed)
-halters/         halting holdouts: halters.tsv (main scan), halters_ext.tsv (2^34-step sample), see halters/README.md
+halters/         halting holdouts: halters.tsv (main scan), halters_ext.tsv (2^34-step search on sampled machines), see halters/README.md
 tools/           the decider, independent checkers and the generators that produced this repository
 scripts/         make_certs.py (builds certs/ from the gpulin rows and the tcplan budgets), gen_bitpack.py (renders
                  coq/proofs/ from certs/), make_bouncer_certs.py (builds certs/bouncers/ from the bouncer run),

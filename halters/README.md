@@ -10,29 +10,32 @@ computes the canonical form) re-simulates every machine; the column `step_check`
 `tools/hsim.c` is a further independent simulator anyone can use to re-check a row. Halting holdouts do not change
 BB(7) bounds by themselves; they remove machines from the holdout list.
 
-## Long halters: `halters_ext.tsv` (2^30 < steps <= 2^34, random sample)
+## Long halters: `halters_ext.tsv` (2^30 < steps <= 2^34, sampled machines)
 
-`halters_ext.tsv` lists 831 more halting holdouts, found by a separate search that ran the same decider (`gpulin`)
-up to 2^34 = 1.72e10 steps on a **random sample** of the machines the main scan left `UNKNOWN`
-(table generated on 2026-12-02). Same columns as `halters.tsv`; `source` is `ext`.
+`halters_ext.tsv` lists 3,302 more halting holdouts, found by a separate search that ran the same decider (`gpulin`)
+up to 2^34 = 1.72e10 steps on samples of the machines the main scan left `UNKNOWN`
+(table generated on 2026-12-04). Same columns as `halters.tsv`; `source` is `ext:U`, `ext:N` or both (see below).
 
-- Sample: 245,376 distinct machines of the 12,367,591 `UNKNOWN` machines of the main scan, in two parts.
-  Result: 831 halt, 240,978 stay undecided at 2^34 steps, 3,567 exceed the tape span limit (`OUT`).
-  - Part U: 163,840 machines drawn uniformly at random. 574 of them halt.
-  - Part N: the other 81,536 machines are **not** a uniform sample. Their shuffle used a degenerate random source,
-    so they cluster in a few prefix ranges of the sorted list (chi-square of the 10-character prefix counts against
-    the `UNKNOWN` list: about 1.0e6 on 185 degrees of freedom, against 172 and 198 for the two halves of part U).
-    257 of them halt. These halters are valid, but part N is not used for the estimate below.
-  - (Correction, 2026-12-04: an earlier version of this file called the whole sample uniform and gave an estimate
-    of about 41,900 (39,100 to 44,800) from all 245,376 machines.)
-- Every halter was re-simulated by `tools/hcanon.c`: `step_check` is `ok` for all 831. None appears in the public
+- Searched: 1,082,763 distinct machines of the 12,367,591 `UNKNOWN` machines of the main scan, in two parts.
+  Result: 3,302 halt, 1,062,001 stay undecided at 2^34 steps, 17,460 exceed the tape span limit (`OUT`).
+  - Part U (`ext:U`): 163,840 machines drawn uniformly at random. 574 of them halt (2,480 `OUT`).
+  - Part N (`ext:N`): 921,600 machines that are **not** a uniform sample. Their shuffle used a degenerate random
+    source, so they cluster in a few prefix ranges of the sorted list (for the first 81,536 of them, the chi-square
+    of the 10-character prefix counts against the `UNKNOWN` list is about 1.0e6 on 185 degrees of freedom, against
+    172 and 198 for the two halves of part U). 2,731 of them halt (2,677 machines are in both parts; 3 of them
+    halt). These halters are valid, but part N is not used for the estimate below.
+- Every halter was re-simulated by `tools/hcanon.c`: `step_check` is `ok` for all 3,302. None appears in the public
   halter lists or on the wiki (`known = no`), checked as for `halters.tsv` below.
-- They halt at 1.08e9 to 1.72e10 steps, with sigma up to 260,598. By step range: (1.07e9, 2e9] 91, (2e9, 4e9] 82,
-  (4e9, 8e9] 122, (8e9, 1.72e10] 536. In part U alone: 66, 60, 83, 365.
+- They halt at 1.07e9 to 1.72e10 steps, with sigma up to 478,605. By step range: (1.07e9, 2e9] 251,
+  (2e9, 4e9] 224, (4e9, 8e9] 456, (8e9, 1.72e10] 2,371. In part U alone: 66, 60, 83, 365.
 - Halter rate in part U: 0.350% (95% Wilson interval 0.323% to 0.380%). Extrapolated to all 12,367,591
   `UNKNOWN` machines, about **43,300 (39,900 to 47,000) machines of the holdout list halt between 2^30 and 2^34
-  steps**. This is an estimate; only the 831 machines in the table were actually found.
+  steps**. This is an estimate; only the 3,302 machines in the table were actually found.
 - The counts grow with the step range, so many more halters probably remain beyond 2^34 steps.
+- History: the version of 2026-12-02 listed the 831 halters of the first 245,376 machines (part U and the first
+  81,536 machines of part N) and called that whole sample uniform, with an estimate of about 41,900
+  (39,100 to 44,800); the correction to part U only was made on 2026-12-04. All 831 rows are unchanged in this
+  table except `source`.
 
 ## Format of `halters.tsv` (tab-separated, header line)
 
