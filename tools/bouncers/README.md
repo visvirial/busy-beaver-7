@@ -2,8 +2,10 @@
 
 The programs that produced `certs/bouncers/`: the decider `bouncer7`, the exact prefilter `bpf`, the independent
 certificate simulator `certsim`, the Coq batch runner `bbatch.py` of the bouncer run, and the glue that runs one
-shard (`make_shards.py`, `run_shard.sh`). The sources are exact copies of the ones the run used (the comments are the
-original working notes); `build.sh`, `make_shards.py`, `run_shard.sh` and `test/` were written for this directory
+shard (`make_shards.py`, `run_shard.sh`). Up to commit `60f8fd4d` the sources were exact copies of the ones the run
+used (the comments are the original working notes); since then `bpf.c` and `bouncer7/src/bouncers.rs` are a faster
+version with exactly the same output (see [Faster version](#faster-version-after-the-run)). The binaries of the run
+are built from commit `60f8fd4d`; `build.sh`, `make_shards.py`, `run_shard.sh` and `test/` were written for this directory
 and do the same as the run's own scripts without their host management. None of this is trusted by the Coq claim:
 every certificate is checked in Coq by `verify_bouncer_t72i_correct` (`coq/framework/BouncersT72I.v`).
 
@@ -28,8 +30,10 @@ access for cargo on the first build (the dependency versions are pinned in `boun
 rustup toolchain install nightly-2026-11-26 --profile minimal
 tools/bouncers/build.sh            # bin/bpf, bin/certsim, bin/bouncer7, prints the sha256
 tools/bouncers/build.sh --static   # also bin/bpf.static, bin/certsim.static
-tools/bouncers/test/run_test.sh    # about 30 s, peak RSS about 2.5 GB
+tools/bouncers/test/run_test.sh    # regression test against the rows and certificates of the run
 ```
+
+The sha256 values below are those of the binaries of the run, i.e. built from commit `60f8fd4d`.
 
 | binary | build | sha256 of the binary used in the run |
 |---|---|---|
@@ -96,6 +100,35 @@ was proven twice; `scripts/make_bouncer_certs.py` checks again that every certif
 `decided.txt` is that set and that no machine occurs twice. The proof files of this repository are then rendered
 from `certs/bouncers/` by `scripts/gen_bouncers.py` (the same statements and proof scripts as `bbatch.py`'s; only
 the lemma names, the line layout and the packing into files differ) and compiled by `scripts/build.sh`.
+
+## Faster version (after the run)
+
+After the bouncer run, `bpf.c` and `bouncer7/src/bouncers.rs` were optimized without changing any output (the run
+itself used the sources of commit `60f8fd4d`). `main.rs`, the options, the decision rules and the output formats are
+unchanged.
+
+- Both programs advance the simulation in macro steps of 8 cells, using lazily built tables of
+  (machine, window contents, state, entry side) -> (exit state, side, window contents, steps, visited cells). A macro
+  step is used only when no record can occur inside the window and the step budget is not exceeded; otherwise the
+  original single-step code runs. `bpf` also uses a 16-cell table, a cache of longer traversals and AVX2 counting.
+- `bouncer7` keeps records as bit strings and builds the symbol tape only when needed (`record_bytes` still counts
+  the same length, so `RecordMemory` happens at the same point), enumerates the candidates of `find_progressions` in
+  closed form in the original order (AVX2 prefilter, exact `u64` recheck), and uses a faster symbolic cycle check.
+  `BOUNCER7_CHECKENUM=1` asserts at run time that the new candidate enumeration equals the original one.
+- `bouncer7/.cargo/config.toml` aligns loops to 64 bytes (code layout only). Setting `RUSTFLAGS` overrides it: the
+  output is the same, stage 2 can be up to about 15% slower. Without AVX2 at run time `bouncer7` falls back to scalar
+  code with the same results.
+
+Equivalence was checked against the run's binaries on every column except the time and on every certificate line:
+the regression sets of `test/`, 6,000 stage-1 input machines outside the test sets (1,246 certificates), the
+step-limit boundary (T-1, T, T+1) of the halting and out-of-space rows, BB(5) machines and the BB(5) bouncer
+champions, and the option grid of `bouncer7` (`--max-candidates`, `--cycle-limit` 10 and 1000, `--triples` x
+`--split`, `--cycle-factor`, `--max-record-mb`). Not checked: `--cycle-limit` 1 to 3, which the run does not use.
+
+Measured speed (same inputs, alternating runs, ratio of CPU time new/old): `bouncer7` 0.083 with the stage-1 and
+0.058 with the stage-2 settings, `bpf` about 0.26; the peak memory of a stage-2 `bouncer7` job fell from about 4.7 GB
+to 0.7 GB. Machines whose time goes to the symbolic cycle check gain less (about 0.76). With GCC 15.3.0 the new `bpf`
+builds to sha256 `624689bc5d7332c155344cd077a8e2a64d0f1cb28e649be24ab8fb6d5d7a5257`; `certsim` is unchanged.
 
 ## Test sets of the decider
 

@@ -1,0 +1,5 @@
+# [b7sim] align loop headers to 64 bytes: the record-detection macro loop is
+# latency-bound and was measured ~15% slower when it straddled extra 64-byte
+# lines. Affects code layout only (no semantic effect).
+[build]
+rustflags = ["-C", "llvm-args=-align-loops=64"]
