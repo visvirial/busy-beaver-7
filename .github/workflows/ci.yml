@@ -5,6 +5,8 @@
 #     image)
 #   - a small pseudo-random sample of lemmas of both kinds (seeded by the commit SHA) compiled and checked with
 #     check_log.py
+#   - the bouncer decider tools (tools/bouncers/: bpf, certsim, bouncer7 with the pinned nightly Rust) built and run on
+#     a few machines of both stages of the bouncer run, against the rows and certificates of the run
 # The full, incremental verification of every proof file is verify.yml.
 name: ci
 
@@ -65,3 +67,28 @@ jobs:
           scripts/build.sh -j 4 --reuse-lib --no-source-check --timeout 900 \
             _build/ci/ci_sample.v _build/ci/ci_sample_bouncers.v
           grep -E 'Finished transaction' _build/logs/_other/ci_sample.log _build/logs/_other/ci_sample_bouncers.log
+
+  bouncer-tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: CPU features (bpf is built for x86-64-v3)
+        run: grep -m1 -qw avx2 /proc/cpuinfo && grep -m1 -qw bmi2 /proc/cpuinfo
+
+      - name: Rust toolchain (pinned in tools/bouncers/bouncer7/rust-toolchain.toml)
+        run: rustup toolchain install nightly-2026-11-26 --profile minimal
+
+      - name: Build bpf, certsim and bouncer7
+        run: tools/bouncers/build.sh
+
+      - name: bouncer7 unit tests
+        working-directory: tools/bouncers/bouncer7
+        run: cargo test --release --locked
+
+      - name: Regression test against the bouncer run (both stages)
+        run: tools/bouncers/test/run_test.sh
