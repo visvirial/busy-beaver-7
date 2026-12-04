@@ -12,30 +12,39 @@ BB(7) bounds by themselves; they remove machines from the holdout list.
 
 ## Long halters: `halters_ext.tsv` (2^30 < steps <= 2^34, sampled machines)
 
-`halters_ext.tsv` lists 3,302 more halting holdouts, found by a separate search that ran the same decider (`gpulin`)
+`halters_ext.tsv` lists 5,841 more halting holdouts, found by a separate search that ran the same decider (`gpulin`)
 up to 2^34 = 1.72e10 steps on samples of the machines the main scan left `UNKNOWN`
-(table generated on 2026-12-04). Same columns as `halters.tsv`; `source` is `ext:U`, `ext:N` or both (see below).
+(table generated on 2026-12-05). Same columns as `halters.tsv`; `source` is `ext:U`, `ext:U2`, `ext:N` or several (see below).
 
-- Searched: 1,082,763 distinct machines of the 12,367,591 `UNKNOWN` machines of the main scan, in two parts.
-  Result: 3,302 halt, 1,062,001 stay undecided at 2^34 steps, 17,460 exceed the tape span limit (`OUT`).
-  - Part U (`ext:U`): 163,840 machines drawn uniformly at random. 574 of them halt (2,480 `OUT`).
-  - Part N (`ext:N`): 921,600 machines that are **not** a uniform sample. Their shuffle used a degenerate random
-    source, so they cluster in a few prefix ranges of the sorted list (for the first 81,536 of them, the chi-square
-    of the 10-character prefix counts against the `UNKNOWN` list is about 1.0e6 on 185 degrees of freedom, against
-    172 and 198 for the two halves of part U). 2,731 of them halt (2,677 machines are in both parts; 3 of them
-    halt). These halters are valid, but part N is not used for the estimate below.
-- Every halter was re-simulated by `tools/hcanon.c`: `step_check` is `ok` for all 3,302. None appears in the public
-  halter lists or on the wiki (`known = no`), checked as for `halters.tsv` below.
-- They halt at 1.07e9 to 1.72e10 steps, with sigma up to 478,605. By step range: (1.07e9, 2e9] 251,
-  (2e9, 4e9] 224, (4e9, 8e9] 456, (8e9, 1.72e10] 2,371. In part U alone: 66, 60, 83, 365.
-- Halter rate in part U: 0.350% (95% Wilson interval 0.323% to 0.380%). Extrapolated to all 12,367,591
-  `UNKNOWN` machines, about **43,300 (39,900 to 47,000) machines of the holdout list halt between 2^30 and 2^34
-  steps**. This is an estimate; only the 3,302 machines in the table were actually found.
+- Searched: 1,746,757 distinct machines of the 12,367,591 `UNKNOWN` machines of the main scan, in three parts.
+  Result: 5,841 halt, 1,713,355 stay undecided at 2^34 steps (or are proven non-halting, see part U2),
+  27,561 exceed the tape span limit (`OUT`).
+  - Part U (`ext:U`): 163,840 machines drawn uniformly at random. 574 of them halt.
+  - Part U2 (`ext:U2`, 2026-12-05): 655,360 machines drawn uniformly at random without replacement from the
+    `UNKNOWN` machines not in part U (Python `random.Random('bb7-m2ext2-20261204').sample(sorted(UNKNOWN - U), 655360)`).
+    Chi-square of the 10-character prefix counts: 198.7 on 187 degrees of freedom against `UNKNOWN - U`
+    (p = 0.27), 197.7 on 187 for parts U and U2 together against `UNKNOWN` (p = 0.28).
+    585,483 were run on the GPU; 52,482 were already in part N and keep their part-N result;
+    17,395 are proven non-halting by stage 1 of the bouncer run (`certs/bouncers/`) and count as non-halting without simulation.
+    2,301 of them halt (10,019 `OUT`); 2,129 of these halters are new (not in part N).
+  - Part N (`ext:N`): 983,040 machines that are **not** a uniform sample (921,600 in the table of 2026-12-04; the
+    last part of N finished on 2026-12-04 and added 61,440). Their shuffle used a degenerate random
+    source, so they cluster in a few prefix ranges of the sorted list (chi-square of the prefix counts about 2.2e6 on
+    187 degrees of freedom). 3,145 of them halt. These halters are valid, but part N is not used for the estimate below.
+- Every halter was re-simulated by `tools/hcanon.c`: `step_check` is `ok` for 5,841 of 5,841.
+  0 appear in the public halter lists or on the wiki (`known = yes`), checked as for `halters.tsv` below.
+- They halt at 1.07e+09 to 1.72e+10 steps, with sigma up to 478,605. By step range (1.07e9, 2e9], (2e9, 4e9],
+  (4e9, 8e9], (8e9, 1.72e10]: 557, 479, 896, 3,909. In parts U and U2 alone: 304, 258, 443, 1,870.
+- Halter rate in parts U and U2 together (819,200 machines, a uniform sample of `UNKNOWN`): 0.351%
+  (95% Wilson interval 0.338% to 0.364%). Extrapolated to all 12,367,591 `UNKNOWN` machines, about
+  **43,400 (41,800 to 45,000) machines of the holdout list halt between 2^30 and 2^34 steps**.
+  This is an estimate; only the 5,841 machines in the table were actually found.
+  (Part U was drawn from the main-scan `UNKNOWN` set before 20,715 re-run machines were added to it; a stratified
+  estimate that accounts for this gives 43,390 (41,860 to 44,920), well within the interval.)
 - The counts grow with the step range, so many more halters probably remain beyond 2^34 steps.
-- History: the version of 2026-12-02 listed the 831 halters of the first 245,376 machines (part U and the first
-  81,536 machines of part N) and called that whole sample uniform, with an estimate of about 41,900
-  (39,100 to 44,800); the correction to part U only was made on 2026-12-04. All 831 rows are unchanged in this
-  table except `source`.
+- History: 2026-12-02: 831 halters, first 245,376 machines called uniform (wrong); 2026-12-04: 3,302 halters,
+  estimate from part U only (about 43,300, 39,900 to 47,000); 2026-12-05: part U2 added, estimate from parts U and U2.
+  Rows of the earlier tables are unchanged except `source`.
 
 ## Format of `halters.tsv` (tab-separated, header line)
 
@@ -87,6 +96,9 @@ up to 2^34 = 1.72e10 steps on samples of the machines the main scan left `UNKNOW
   BB(6) champion gives 0 hits that way); only the searches in the `1RZ` notation are meaningful.
 - Discord was not checked systematically.
 - Why the public GPU direct simulation of the 17.8M list (June 2026, up to "1e12" steps) did not report these
-  machines is unknown: it found halters up to 1.88e11 steps, and the miss rate is flat at about 2-5% of the halters
-  above 3e8 steps rather than rising with the step count, so a uniform per-machine timeout does not explain it.
-  Statements about where the misses start rest on small counts.
+  machines (analysis, not confirmed by its author; details in `dev/m2/gpumiss/README.txt`): a CPU port of the public
+  `gpu_quick_sim.cu` kernel finds every tested halter at the correct step count, so the kernel logic is not the
+  cause. Whether a machine was missed depends on its number of kernel loop iterations (wall time), not on its step
+  count: no halter below about 1.8e8 iterations is missing, and above that the miss rate is roughly flat at 4-6%.
+  This fits a first pass with a per-machine time limit followed by a second pass whose results were only partly
+  merged. The counts behind these numbers are small.
