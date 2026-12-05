@@ -124,6 +124,31 @@ values (`d`, `n0`, `n1`, `split`, `shifts`) are hints, a wrong one makes `Qed` f
 the certificate's lists. Each file ends with `Definition ALL := (nh_1, ..., nh_k). Print Assumptions ALL.`, which
 covers every lemma of the file.
 
+### CTL machines (DRAFT: numbers are placeholders)
+
+For every machine `M` in `certs/ctl/`, the CTL proof file rendered by `scripts/gen_ctl.py` contains
+
+```coq
+Lemma nh_<i>: ~halts (TM_from_str "<M>") c0.
+Proof. rewrite halts_halts'. apply (decide_nonhalt_spec _ (<decider> <n> ...)). vm_cast_no_check (eq_refl true). Time Qed.
+```
+
+`decide_nonhalt_spec : decide_nonhalt tm arg = true -> ~halts' tm c0` is busycoq's (`CTL.v`, by ccz181078): one
+checker for a family of closed-tape-language deciders (FAR with CPS/LRU or RWL_mod languages, and CTL after a
+middle-in-the-middle simulation), instantiated for 7 states by `coq/framework/CTL72.v`; `halts_halts'` (busycoq)
+rewrites the statement into the form of the decider. The statement is the same as above: `halts`, `c0` and
+`TM_from_str` are those of `Individual72`. `<decider> <n> ...` is a constructor of busycoq's `DeciderParameter` with
+its numeric parameters, exactly as ccz181078's decider (`main.cpp to_coq`, github.com/ccz181078/TM) prints it; the
+values are hints, a wrong one makes `Qed` fail. Each file ends with `Definition ALL := (nh_1, ..., nh_k).
+Print Assumptions ALL.`
+
+These machines were found by stage A of the CTL run: a cascade of 19 decider configurations applied to the
+<N_INPUT> holdouts left by the GPU scan, the bouncer run and the halter searches (11,982,511 machines);
+<N_CTL> machines were decided, and the lemma of every one of them was compiled: <N_P1> with the certificate as the
+decider printed it, <N_P2> after raising its step limits `maxT` and `maxS` tenfold (the Coq checker re-runs the
+decider and can need more steps than the C++ run that found the certificate), <N_P3> a hundredfold;
+<N_FAIL> machines whose lemma did not compile within these limits are not claimed here (listed in <WHERE>).
+
 ## Allowed axioms
 
 Each lemma is followed by `Print Assumptions`. The only accepted assumptions are the primitive 63-bit integer
@@ -133,6 +158,18 @@ operations (used by `TC.v` for record times and hashes, and by the bitpack check
 - `Uint63.eqb_refl`, `Uint63.eqb_correct`
 
 These are the assumptions of the upstream busycoq TC proofs plus `PrimInt63.ltb` (the primitive comparison).
+
+The CTL files (`certs/ctl/`) use busycoq's `CTL.v`, which keeps its hash tables in primitive arrays and reasons
+about primitive integers through the axioms that specify them in Coq's standard library. Their allowlist is
+therefore wider, but contains only primitive operations and their specifications:
+
+- `PrimInt63.*`; `PArray.array`, `make`, `get`, `set`, `length` and `PArray.get_make`, `get_set_same`,
+  `get_set_other`, `length_make`, `length_set`;
+- `Uint63.eqb_refl`, `eqb_correct`, `ltb_spec`, `add_spec`, `mod_spec`, `of_to_Z`.
+
+No classical or extensionality axiom is used. (`CTL.v` at the pinned commit `d7ff927` also needed `inj_pair2`,
+i.e. `Eqdep.Eq_rect_eq.eq_rect_eq`; the repository therefore uses `CTL.v` of the later upstream commit `4075252`,
+which proves the same lemmas without it, see coq/framework/README.md.)
 No other axiom (in particular no `Admitted`, no classical axioms) appears. The bouncer files allow **no** assumption
 at all: their `Print Assumptions ALL` must print `Closed under the global context`. `scripts/build.sh` enforces this
 on every block (`scripts/check_log.py`).
@@ -142,13 +179,17 @@ on every block (`scripts/check_log.py`).
 ```
 coq/framework/   BB72.v, Individual72.v, TC72.v: 7-state instantiation of busycoq;
                  Chunk.v, BP.v, BPTC.v: the bitpack checker;
-                 BouncersVM.v, BouncersVM72.v, BouncersVMT72.v, BouncersT72I.v: the bouncer checker
+                 BouncersVM.v, BouncersVM72.v, BouncersVMT72.v, BouncersT72I.v: the bouncer checker;
+                 CTL.v (busycoq 4075252, unchanged), CTL72.v: busycoq's CTL deciders for 7 states
                  (see coq/framework/README.md)
 coq/proofs/      <shard>/<shard>_B<nnnn>.v, proof files rendered from certs/ (see coq/proofs/README.md)
 certs/           <shard>.tsv, one row per proven machine: gpulin certificate + Coq budget (see certs/README.md)
 certs/bouncers/  <shard>.certs.gz (stage 1) and <shard>_s2.certs.gz (stage 2), one bouncer certificate per proven
                  machine; files.tsv, the manifest of the
                  bouncer proof files (rendered into _build/bouncers/<shard>/<shard>_X<nnnn>.v, not committed)
+certs/ctl/       <shard>.certs.gz, one CTL certificate per proven machine (shard aNNN = stage A chunks
+                 c(10*NNN) ... c(10*NNN+9)); files.tsv, the manifest of the CTL proof files (rendered into
+                 _build/ctl/<shard>/<shard>_C<nnnn>.v, not committed)
 halters/         halting holdouts: halters.tsv (main scan), halters_ext.tsv (2^34-step search on sampled machines), see halters/README.md
 tools/           the decider, independent checkers and the generators that produced this repository;
                  tools/bouncers/: the bouncer decider bouncer7, its prefilter bpf and the scripts of the bouncer run
@@ -176,6 +217,8 @@ scripts/build.sh coq/proofs/b000/b000_B0001.v   # selected files
 scripts/build.sh _build/bouncers/s0000/s0000_X0001.v   # selected bouncer files (rendered first)
 python3 scripts/gen_bitpack.py --check     # coq/proofs/ is exactly the rendering of certs/ (no Coq needed)
 python3 scripts/check_sources.py           # the same, plus the bouncer manifest vs. the rendering of certs/bouncers/
+scripts/build.sh _build/ctl/a000/a000_C0001.v       # selected CTL files (rendered first)
+python3 scripts/gen_ctl.py locate <TM>      # file + lemma of a CTL machine
 python3 scripts/gen_bouncers.py locate 1RB0RD_1LC0LE_1RA0LB_1RE0LG_0RG1RF_0RC---_0LB1RC   # file + lemma of a bouncer
 ```
 
@@ -197,6 +240,10 @@ of the 13,279 files, 351,200 lemmas, no failure) took 403 core-hours on three ho
 files were compiled inside the `coqorg/coq:8.20.1` image that the workflows use. Peak RSS was 0.90 GB per coqc
 process.
 
+The CTL files are estimated at <CTL_REF_HOURS> core-hours on the reference machine (`scripts/gen_ctl.py`: 1.5 s per
+FAR lemma plus `maxT * 1e-6` s, 0.05 s per CTL lemma, 2 s per file, files of about 120 s; measured on stage-A test
+compiles: <MEAN_S> s per lemma on average, at most <MAX_S> s).
+
 The stage-2 files (`<slice>_s2/`) are estimated at 940 core-hours on the reference machine with the same
 formula; their certificates are much longer (about 20 times the checking time per lemma), so they are packed into
 files of about 300 s. Rendering them writes about 2.8 GB more. All 10,602 stage-2 files were compiled with
@@ -207,8 +254,8 @@ files of about 300 s. Rendering them writes about 2.8 GB more. All 10,602 stage-
 
 1. checks that `busycoq/` is at the pinned commit `d7ff927b8c5d89e46ddaf947b25c2d404c56eccb`
    (override with `ALLOW_UNPINNED=1`, not acceptable for the claims);
-2. copies the dependency closure of `TC.v`, `Individual.v` and `Bouncers.v` from `busycoq/verify/` together with the
-   ten files of `coq/framework/` into `_build/lib/` and compiles it under the logical prefix `BusyCoq` (it first
+2. copies the dependency closure of `TC.v`, `Individual.v`, `Bouncers.v` and `DHTM.v` from `busycoq/verify/` together
+   with the twelve files of `coq/framework/` (including the vendored `CTL.v`, which must not be in that closure) into `_build/lib/` and compiles it under the logical prefix `BusyCoq` (it first
    regenerates `Chunk.v` with `tools/gen_chunk.py` and requires byte equality);
 3. runs `scripts/check_sources.py`: `coq/proofs/` must be byte-identical to `scripts/gen_bitpack.py`'s rendering
    of `certs/` (no missing, extra or edited file), and, re-derived from the files themselves, the machines in

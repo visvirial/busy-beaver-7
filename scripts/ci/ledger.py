@@ -26,7 +26,17 @@ _build/bouncers/<shard>/<file>.v) have a key of their own format, over the files
     BouncersT72I.v <sha256>
     busycoq <commit>
     coq <first line of `coqc --print-version`>
-(scripts/build.sh renders a bouncer file only if its sha256 equals the manifest, so the key covers the compiled
+CTL proof files (file id ctl/<shard>/<file>, rendered by scripts/gen_ctl.py into _build/ctl/<shard>/<file>.v)
+likewise have
+    bb7-verify-key v4-ctl
+    proof <sha256 of the rendered .v, as listed in certs/ctl/files.tsv>
+    BB72.v <sha256>
+    Individual72.v <sha256>
+    CTL.v <sha256>
+    CTL72.v <sha256>
+    busycoq <commit>
+    coq <first line of `coqc --print-version`>
+(scripts/build.sh renders a bouncer or CTL file only if its sha256 equals the manifest, so the key covers the compiled
 text; scripts/check_sources.py checks the manifest against the rendering of certs/bouncers/). A file whose
 key is in the ledger was compiled by that exact Coq on exactly these sources and passed scripts/check_log.py; any
 change of any input gives a new key. (v1 keys, used with busycoq's TC.v proofs until 2026-12, also hashed a .idx
@@ -59,6 +69,7 @@ import argparse, collections, datetime, glob, hashlib, json, os, subprocess, sys
 ROOT_DEFAULT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 FRAMEWORK = ('BB72.v', 'Individual72.v', 'TC72.v', 'Chunk.v', 'BP.v', 'BPTC.v')
 FRAMEWORK_BOUNCER = ('BB72.v', 'Individual72.v', 'BouncersVM.v', 'BouncersVM72.v', 'BouncersVMT72.v', 'BouncersT72I.v')
+FRAMEWORK_CTL = ('BB72.v', 'Individual72.v', 'CTL.v', 'CTL72.v')
 HEADER = 'key\tfile\tlemmas\tseconds\tdate\trun\n'
 
 
@@ -79,7 +90,7 @@ def keys(root, coq_version):
     fw = ''.join('%s %s\n' % (f, sha(os.path.join(root, 'coq', 'framework', f))) for f in FRAMEWORK)
     tail = fw + 'busycoq %s\ncoq %s\n' % (busycoq_commit(root), coq_version.strip().split('\n')[0])
     sys.path.insert(0, os.path.join(root, 'scripts'))
-    import gen_bitpack, gen_bouncers
+    import gen_bitpack, gen_bouncers, gen_ctl
     bad = []
     _, _, ests = gen_bitpack.plan(root, bad)
     if bad:
@@ -100,6 +111,13 @@ def keys(root, coq_version):
         for fid, (n, est_ms, h) in sorted(man.items()):
             text = 'bb7-verify-key v3-bouncer\nproof %s\n' % h + tailb
             res.append(('bouncers/' + fid, hashlib.sha256(text.encode()).hexdigest(), n, est_ms))
+    man, _, _ = gen_ctl.read_manifest(root)
+    if man:
+        fwc = ''.join('%s %s\n' % (f, sha(os.path.join(root, 'coq', 'framework', f))) for f in FRAMEWORK_CTL)
+        tailc = fwc + 'busycoq %s\ncoq %s\n' % (busycoq_commit(root), coq_version.strip().split('\n')[0])
+        for fid, (n, est_ms, h) in sorted(man.items()):
+            text = 'bb7-verify-key v4-ctl\nproof %s\n' % h + tailc
+            res.append(('ctl/' + fid, hashlib.sha256(text.encode()).hexdigest(), n, est_ms))
     return res
 
 
@@ -203,7 +221,7 @@ def cmd_job(a):
     if a.timeout:     # per-file time limit: 3x the largest estimate of the job, at least 30 min
         print(max(1800, 3 * j['max_file_s'])); return
     for f in j['files']:
-        if f.startswith('bouncers/'):     # rendered by scripts/build.sh (scripts/gen_bouncers.py) before compiling
+        if f.startswith(('bouncers/', 'ctl/')):   # rendered by scripts/build.sh (gen_bouncers.py, gen_ctl.py) first
             print(os.path.join(a.root, '_build', f + '.v'))
         else:
             print(os.path.join(a.root, 'coq', 'proofs', f + '.v'))

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # build.sh: compile the BusyCoq dependencies, the 7-state framework with the bitpack and bouncer checkers and every
-# proof file (coq/proofs/ and the bouncer files rendered from certs/bouncers/), and check that every
+# proof file (coq/proofs/, the bouncer files rendered from certs/bouncers/ and the CTL files rendered from certs/ctl/),
+# and check that every
 # Print Assumptions block lists only the allowed axioms.
 #
 # usage: scripts/build.sh [-j N] [--framework-only] [--no-source-check] [--reuse-lib] [--timeout S]
@@ -8,15 +9,17 @@
 #   -j N               parallel coqc processes (default 4; each proof file needs ~0.6 GB of RAM)
 #   --framework-only   build busycoq deps + coq/framework only
 #   --no-source-check  skip scripts/check_sources.py (proofs == scripts/gen_bitpack.py rendering of certs/,
-#                      bouncer manifest == scripts/gen_bouncers.py rendering of certs/bouncers/)
+#                      bouncer manifest == scripts/gen_bouncers.py rendering of certs/bouncers/,
+#                      CTL manifest == scripts/gen_ctl.py rendering of certs/ctl/)
 #   --reuse-lib        keep an existing _build/lib if its stamp (sha256 of every library source + coqc version)
 #                      matches; otherwise rebuild it (used by CI with a cached _build/lib)
 #   --timeout S        per proof file time limit in seconds (status TIMEOUT; default: none)
 #   --stop-after EPOCH do not start a proof file after this unix time (status SKIP)
 #   --hard-end EPOCH   cap each file's time limit so that it ends by this unix time (status TIMEOUT)
-#   PROOF.v ...        compile only these proof files (default: every coq/proofs/**/*.v and every bouncer file).
+#   PROOF.v ...        compile only these proof files (default: every coq/proofs/**/*.v, every bouncer and CTL file).
 #                      Bouncer files are _build/bouncers/<shard>/<file>.v; they are (re)rendered from certs/bouncers/
-#                      by scripts/gen_bouncers.py before compiling (the rendering must match the manifest)
+#                      by scripts/gen_bouncers.py before compiling (the rendering must match the manifest); likewise
+#                      CTL files _build/ctl/<shard>/<file>.v from certs/ctl/ by scripts/gen_ctl.py
 # environment:
 #   BUSYCOQ=DIR        busycoq checkout (default: ./busycoq, the git submodule)
 #   ALLOW_UNPINNED=1   accept a busycoq checkout that is not at the pinned commit (NOT for claims)
@@ -66,7 +69,7 @@ fi
 LIB=$ROOT/_build/lib
 NEW=$ROOT/_build/lib.new
 rm -rf "$NEW"; mkdir -p "$NEW" "$ROOT/_build/proofs" "$ROOT/_build/logs"
-todo=(TC Individual Flip HashTable Bouncers); declare -A seen=()
+todo=(TC Individual Flip HashTable Bouncers DHTM); declare -A seen=()
 while [ ${#todo[@]} -gt 0 ]; do
   f=${todo[0]}; todo=("${todo[@]:1}")
   [ -n "${seen[$f]:-}" ] && continue; seen[$f]=1
@@ -76,7 +79,9 @@ while [ ${#todo[@]} -gt 0 ]; do
     case "$d" in *.vo) b=$(basename "$d" .vo); [ -z "${seen[$b]:-}" ] && todo+=("$b") ;; esac
   done
 done
-FRAMEWORK=(BB72 Individual72 TC72 Chunk BP BPTC BouncersVM BouncersVM72 BouncersVMT72 BouncersT72I)
+# CTL.v is busycoq's verify/CTL.v of commit 4075252 (a descendant of the pin that removes the axiom inj_pair2 from
+# CTL.v and changes nothing else); it is vendored as a framework file, so it must not be in the busycoq closure above
+FRAMEWORK=(BB72 Individual72 TC72 Chunk BP BPTC BouncersVM BouncersVM72 BouncersVMT72 BouncersT72I CTL CTL72)
 # Chunk.v is generated; the committed file must be exactly the generator's output
 python3 "$ROOT/tools/gen_chunk.py" 10 "$NEW/Chunk.gen" || die "tools/gen_chunk.py failed"
 cmp -s "$NEW/Chunk.gen" "$ROOT/coq/framework/Chunk.v" || die "coq/framework/Chunk.v differs from tools/gen_chunk.py 10"
@@ -113,8 +118,10 @@ if [ "$SRC_CHECK" = 1 ]; then
   python3 "$ROOT/scripts/check_sources.py" "$ROOT" || die "source check failed"
 fi
 
-# 3. proofs (the bouncer files are rendered from certs/bouncers/ first; gen_bouncers.py checks them against the manifest)
+# 3. proofs (the bouncer and CTL files are rendered from certs/bouncers/ and certs/ctl/ first; gen_bouncers.py and
+#    gen_ctl.py check them against their manifests)
 BDIR=$ROOT/_build/bouncers
+CDIR=$ROOT/_build/ctl
 if [ ${#PROOFS[@]} -eq 0 ]; then
   mapfile -t PROOFS < <(find "$ROOT/coq/proofs" -name '*.v' | sort)
   if [ -f "$ROOT/certs/bouncers/files.tsv" ]; then
@@ -122,9 +129,18 @@ if [ ${#PROOFS[@]} -eq 0 ]; then
     mapfile -t -O ${#PROOFS[@]} PROOFS < <(awk -F'\t' -v d="$BDIR" '$1 !~ /^#/ && $1 != "file" {print d "/" $1 ".v"}' \
                                              "$ROOT/certs/bouncers/files.tsv")
   fi
+  if [ -f "$ROOT/certs/ctl/files.tsv" ]; then
+    python3 "$ROOT/scripts/gen_ctl.py" render --out "$CDIR" || die "rendering the CTL files failed"
+    mapfile -t -O ${#PROOFS[@]} PROOFS < <(awk -F'\t' -v d="$CDIR" '$1 !~ /^#/ && $1 != "file" {print d "/" $1 ".v"}' \
+                                             "$ROOT/certs/ctl/files.tsv")
+  fi
 else
-  BREQ=()
-  for p in "${PROOFS[@]}"; do case "$p" in "$BDIR/"*) BREQ+=("${p#"$BDIR/"}") ;; esac; done
+  BREQ=(); CREQ=()
+  for p in "${PROOFS[@]}"; do case "$p" in "$BDIR/"*) BREQ+=("${p#"$BDIR/"}") ;; "$CDIR/"*) CREQ+=("${p#"$CDIR/"}") ;; esac; done
+  if [ ${#CREQ[@]} -gt 0 ]; then
+    printf '%s\n' "${CREQ[@]}" | xargs -d '\n' python3 "$ROOT/scripts/gen_ctl.py" render --out "$CDIR" \
+      || die "rendering the CTL files failed"
+  fi
   if [ ${#BREQ[@]} -gt 0 ]; then
     printf '%s\n' "${BREQ[@]}" | xargs -d '\n' python3 "$ROOT/scripts/gen_bouncers.py" render --out "$BDIR" \
       || die "rendering the bouncer files failed"
@@ -140,6 +156,7 @@ one() {
   case "$src" in
     "$ROOT/coq/proofs/"*) rel=${src#"$ROOT/coq/proofs/"} ;;
     "$ROOT/_build/bouncers/"*) rel=bouncers/${src#"$ROOT/_build/bouncers/"} ;;
+    "$ROOT/_build/ctl/"*) rel=ctl/${src#"$ROOT/_build/ctl/"} ;;
     *) rel=_other/$(basename "$src") ;;
   esac
   rel=${rel%.v}

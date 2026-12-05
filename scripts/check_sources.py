@@ -14,7 +14,10 @@ The proof files are a pure function of certs/ (scripts/gen_bitpack.py). This che
     rendering of every bouncer proof file has the lemma count and sha256 listed in the manifest
     certs/bouncers/files.tsv and no other file is listed, no machine has two bouncer certificates, the machine set
     has the count and sha256 stated in the manifest, and no bouncer machine has a TC/CYCLER certificate or a row in
-    halters/*.tsv.
+    halters/*.tsv;
+  - the CTL part (scripts/gen_ctl.py check): the same for certs/ctl/ and its manifest certs/ctl/files.tsv, and no
+    CTL machine has a TC/CYCLER certificate, a bouncer certificate or a row in halters/*.tsv (so the three proof
+    families and the halters are pairwise disjoint).
 Exit 0 only if no problem is found."""
 import glob, os, re, sys
 
@@ -22,6 +25,7 @@ ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.pat
 sys.path.insert(0, os.path.join(ROOT, 'scripts'))
 import gen_bitpack  # noqa: E402
 import gen_bouncers  # noqa: E402
+import gen_ctl  # noqa: E402
 
 LEMMA = re.compile(r'^Lemma (nh_\d+): ~halts \(TM_from_str "([^"]*)"\) c0\.\n(Proof\..*)$', re.M)
 
@@ -73,6 +77,10 @@ def main():
         msg, bb = gen_bouncers.check(ROOT, min(8, os.cpu_count() or 1))
         print('check_sources: ' + msg)
         bad += bb
+    if os.path.isdir(os.path.join(ROOT, 'certs', 'ctl')):
+        msg, bc = gen_ctl.check(ROOT, min(8, os.cpu_count() or 1))
+        print('check_sources: ' + msg)
+        bad += bc
     for b in bad[:100]:
         print('PROBLEM', b)
     sys.exit(1 if bad else 0)

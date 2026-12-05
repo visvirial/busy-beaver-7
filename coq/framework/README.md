@@ -146,3 +146,37 @@ Speed: on the reference machine a lemma takes about `0.06 s + n0 * 1.25e-7 s + n
 overhead; a proof file needs up to about 0.9 GB of RAM. The certificates have `split` lists of up to 40 pairs and
 `shifts` lists of up to 32,768 pairs (Definitions of up to 300 kB on one line): `coqc` built with OCaml 4.x
 overflows the default 8 MB stack on the largest ones, so `scripts/build.sh` raises the stack limit.
+
+## busycoq's CTL deciders for 7 states (`CTL.v`, `CTL72.v`) -- DRAFT
+
+The CTL proof files (rendered from `certs/ctl/` by `scripts/gen_ctl.py`) apply busycoq's
+
+```coq
+decide_nonhalt_spec : forall tm arg, decide_nonhalt tm arg = true -> ~ halts' tm c0
+```
+
+(`CTL.v`, module functor `CTLDecider`, by ccz181078) after rewriting with `halts_halts'`, so their statements are
+`~halts (TM_from_str "...") c0` with `Individual72`'s `halts`, `c0` and `TM_from_str` (checked with `Locate`: the
+names resolve to `Individual72`'s instance of `TM.v`, the one the bouncer files use).
+
+| file | origin | change |
+|---|---|---|
+| `CTL.v` | busycoq `verify/CTL.v` at commit `4075252` (branch BB6, a descendant of the pin `d7ff927`) | none (3-line header only) |
+| `CTL72.v` | busycoq `verify/CTL62.v` at `d7ff927` | `Individual62` -> `Individual72`, `CTLDecider62 := CTLDecider BB62` -> `CTLDecider72 := CTLDecider BB72` |
+
+Why a vendored `CTL.v`: commit `4075252` ("Remove inj_pair2 from the CTL insertion proofs") changes only the proofs
+of `CTL.v`'s insertion lemmas; with the pinned version, `Print Assumptions` of every CTL lemma lists `inj_pair2`
+(dependent pair injectivity, equivalent to `Eqdep.Eq_rect_eq.eq_rect_eq`) besides the primitive integer/array
+axioms. Bumping the submodule instead would change the verification key of every existing proof file (the key
+contains the busycoq commit) and force a re-verification of all of them although none of their dependencies
+changed. `scripts/build.sh` copies `CTL.v` from here, not from the submodule (the submodule's `CTL.v` is not in the
+dependency closure of the other files; the build stops if it ever is). `CTL72.v` is also proposed for inclusion
+in busycoq (ccz181078/busycoq PR #126).
+
+`tail -n +4 CTL.v | md5sum` gives `470c5ee60719dd573788aec4c9233021`, the md5 of `git show 4075252:verify/CTL.v`;
+`tail -n +4 CTL72.v | md5sum` gives `4c36fa07b4f0b767f730c8c83419265f`.
+
+Assumptions of `decide_nonhalt_spec` (and so of every CTL lemma): `PrimInt63.*`, the `PArray` primitives and their
+specification axioms (`get_make`, `get_set_same`, `get_set_other`, `length_make`, `length_set`) and the `Uint63`
+specification axioms `eqb_refl`, `eqb_correct`, `ltb_spec`, `add_spec`, `mod_spec`, `of_to_Z`
+(`scripts/check_log.py`, `CTL_ALLOWED`).

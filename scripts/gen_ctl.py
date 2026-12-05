@@ -1,0 +1,377 @@
+#!/usr/bin/env python3
+"""gen_ctl.py: render the CTL proof files from certs/ctl/ (busycoq's CTL.v deciders, coq/framework/CTL72.v).
+
+Like the bouncer files (scripts/gen_bouncers.py), the CTL proof files are not committed. They are a pure,
+deterministic function of the committed certificates certs/ctl/<shard>.certs.gz and are rendered on demand into
+_build/ctl/. The manifest certs/ctl/files.tsv lists every file with its lemma count, estimated compile time and the
+sha256 of its text; `render` refuses to write a file whose text differs from the manifest, and `check` re-renders
+everything and compares.
+
+usage: scripts/gen_ctl.py [--root R] render [--out DIR] [FILE ...]
+         write the proof files (default: all) to DIR (default _build/ctl) as DIR/<shard>/<file>.v;
+         FILE is a file id <shard>/<file>, ctl/<shard>/<file> or a path ending in <shard>/<file>.v
+       scripts/gen_ctl.py [--root R] check [-j N]
+         validate every certificate, re-render every file and compare with the manifest; check that no machine
+         has two certificates, that the machine set (and that of every stage) matches the manifest's count and
+         sha256, and that no CTL machine also has a TC/CYCLER certificate (certs/*.tsv), a bouncer certificate
+         (certs/bouncers/) or a row in halters/*.tsv
+       scripts/gen_ctl.py [--root R] manifest [-j N]
+         rewrite certs/ctl/files.tsv from the certificates (maintainers only)
+       scripts/gen_ctl.py [--root R] locate TM
+         print the file id and lemma name of a machine
+
+Certificate line (one machine per line, gzip-compressed per shard; the decider parameters exactly as
+`main.cpp to_coq` of ccz181078/TM prints them inside `solve_cert (...)`, with the limits maxT/maxS possibly raised):
+    <tm> <constructor> <n> <n> ...
+where <constructor> is a constructor of busycoq's DeciderParameter (CTL.v) with only N arguments:
+    CPS_LRU_FAR maxT maxS bsz bmaxT len1 len2 len3 LRU_n
+    RWL_mod_FAR maxT maxS bsz bmaxT mnc mod len1 len2
+    CPS_LRU     simT maxT maxS bsz bmaxT len1 len2 len3 LRU_n
+    RWL_mod     simT maxT maxS bsz bmaxT mnc mod len1 len2
+Every line becomes exactly one lemma (i = position in the file, from 1):
+
+    Lemma nh_<i>: ~halts (TM_from_str "<tm>") c0.
+    Proof. rewrite halts_halts'. apply (decide_nonhalt_spec _ (<constructor> <n> ...)). vm_cast_no_check (eq_refl true). Time Qed.
+
+and every file ends with  Definition ALL := (nh_1, ..., nh_k). Print Assumptions ALL.
+`decide_nonhalt_spec : decide_nonhalt tm arg = true -> ~halts' tm c0` and `halts_halts'` are busycoq's (CTL.v,
+DHTM.v); the certificate values are hints only: a wrong value makes Qed fail and can never produce a false lemma.
+
+Shards and stages: stage A of the CTL run applied a cascade of decider configurations to the BB(7) holdouts in
+chunks of 5,000 machines (c0000 ... c2396); shard aNNN holds the machines decided in chunks c(10*NNN) ...
+c(10*NNN+9). A later stage X would use shards xNNN. The manifest states the count and set sha256 of every stage
+(`# stage <letter> machines <n> sha256 <h>`) besides that of all CTL machines; a machine may have only one CTL
+certificate in the whole directory.
+
+Packing (deterministic, depends only on the certificate lines): per shard, the machines are sorted by estimated
+Qed time and then by TM; files are filled in this order and closed when the estimate reaches TARGET_S seconds or
+the file has MAX_PER_FILE lemmas. Files are <shard>/<shard>_C<nnnn>.v. The estimate (reference machine: one core,
+Coq 8.20.1, the same unit as scripts/gen_bouncers.py) is EST_FILE per file plus, per lemma,
+    EST_BASE[constructor] + maxT * EST_T[constructor]
+(fitted on the stage-A test compiles; see est()).
+"""
+import argparse, gzip, hashlib, os, re, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gen_bouncers  # noqa: E402
+
+TARGET_S = 120.0
+MAX_PER_FILE = 100
+EST_FILE = 2.0                         # loading CTL72 and its dependencies
+# per-lemma estimate: base seconds + seconds per unit of maxT (calibrated on stage A test compiles, Coq 8.20.1)
+# (the Qed time is the work the decider actually does, which is usually far below the limit maxT: on stage A,
+# FAR lemmas took 1.7 s on average at maxT = 200000 and about 3 s at maxT = 2000000, CTL lemmas 0.01 - 0.2 s)
+EST_BASE = {'CPS_LRU_FAR': 1.5, 'RWL_mod_FAR': 1.5, 'CPS_LRU': 0.05, 'RWL_mod': 0.1}
+EST_T = {'CPS_LRU_FAR': 1e-6, 'RWL_mod_FAR': 1e-6, 'CPS_LRU': 1e-6, 'RWL_mod': 1e-6}
+ARITY = {'CPS_LRU_FAR': 8, 'RWL_mod_FAR': 8, 'CPS_LRU': 9, 'RWL_mod': 9}
+MAXT_POS = {'CPS_LRU_FAR': 0, 'RWL_mod_FAR': 0, 'CPS_LRU': 1, 'RWL_mod': 1}   # index of maxT among the numbers
+
+SHARDRE = re.compile(r'^[a-z]\d{3}$')
+TMRE = r'(?:[01][LR][A-G]|---){2}(?:_(?:[01][LR][A-G]|---){2}){6}'
+CERTRE = re.compile(r'^(' + TMRE + r') (' + '|'.join(ARITY) + r')((?: (?:0|[1-9]\d{0,17}))+)$')
+DIRNAME = os.path.join('certs', 'ctl')
+MANIFEST = os.path.join(DIRNAME, 'files.tsv')
+MHEADER = 'file\tlemmas\test_ms\tsha256\n'
+
+HDR = """(* BB(7) holdouts: non-halting by busycoq's CTL/FAR deciders (CTL.v: decide_nonhalt_spec, 7-state instance coq/framework/CTL72.v).
+   Generated by scripts/gen_ctl.py from %s; do not edit. *)
+From BusyCoq Require Import CTL72.
+"""
+PROOF = ("Proof. rewrite halts_halts'. apply (decide_nonhalt_spec _ (%s)). "
+         "vm_cast_no_check (eq_refl true). Time Qed.")
+
+
+def stage(shard):
+    """the stage letter of a shard (a for aNNN)"""
+    return shard[0]
+
+
+def est(c):
+    tm, ctor, nums = c
+    return EST_BASE[ctor] + int(nums.split()[MAXT_POS[ctor]]) * EST_T[ctor]
+
+
+def lemma(i, c):
+    tm, ctor, nums = c
+    return ('Lemma nh_%d: ~halts (TM_from_str "%s") c0.\n' % (i, tm) +
+            PROOF % (ctor + ' ' + nums) + '\n')
+
+
+def source(shard):
+    return 'certs/ctl/%s.certs.gz' % shard
+
+
+def render(src, certs):
+    """the text of one proof file; src is named in its header comment"""
+    return (HDR % src + ''.join(lemma(i, c) for i, c in enumerate(certs, 1)) +
+            'Definition ALL := (%s).\nPrint Assumptions ALL.\n' % ', '.join('nh_%d' % i for i in range(1, len(certs) + 1)))
+
+
+def shards(root):
+    d = os.path.join(root, DIRNAME)
+    if not os.path.isdir(d):
+        return []
+    return [f[:-len('.certs.gz')] for f in sorted(os.listdir(d)) if f.endswith('.certs.gz')]
+
+
+def read_shard(root, shard, bad):
+    """[(tm, constructor, numbers)] in file order; problems are appended to bad."""
+    if not SHARDRE.match(shard):
+        bad.append('unexpected certificate file %s/%s.certs.gz' % (DIRNAME, shard))
+        return []
+    p = os.path.join(root, DIRNAME, shard + '.certs.gz')
+    out = []
+    with gzip.open(p, 'rt', encoding='ascii', newline='') as f:
+        text = f.read()
+    if text and not text.endswith('\n'):
+        bad.append('%s: no final newline' % p)
+    for ln, l in enumerate(text.split('\n')[:-1], 1):
+        m = CERTRE.match(l)
+        if not m:
+            bad.append('%s/%s.certs.gz:%d: malformed certificate line' % (DIRNAME, shard, ln)); continue
+        nums = m.group(3).strip()
+        if len(nums.split()) != ARITY[m.group(2)]:
+            bad.append('%s/%s.certs.gz:%d: %s takes %d numbers' % (DIRNAME, shard, ln, m.group(2), ARITY[m.group(2)]))
+            continue
+        out.append((m.group(1), m.group(2), nums))
+    return out
+
+
+def plan_shard(shard, certs):
+    """[(file id, [certs])] for one shard."""
+    part = sorted(certs, key=lambda c: (est(c), c[0]))
+    groups, cur, e = [], [], EST_FILE
+    for c in part:
+        cur.append(c); e += est(c)
+        if e >= TARGET_S or len(cur) >= MAX_PER_FILE:
+            groups.append(cur); cur, e = [], EST_FILE
+    if cur:
+        groups.append(cur)
+    return [('%s/%s_C%04d' % (shard, shard, k), g) for k, g in enumerate(groups, 1)]
+
+
+def file_est_ms(g):
+    return int(round((EST_FILE + sum(est(c) for c in g)) * 1000))
+
+
+def shard_files(args):
+    """worker: (shard, [(file, lemmas, est_ms, sha256)], [tm], problems)"""
+    root, shard = args
+    bad = []
+    certs = read_shard(root, shard, bad)
+    rows = []
+    for fid, g in plan_shard(shard, certs):
+        h = hashlib.sha256(render(source(shard), g).encode('ascii')).hexdigest()
+        rows.append((fid, len(g), file_est_ms(g), h))
+    return shard, rows, [c[0] for c in certs], bad
+
+
+def read_manifest(root):
+    """({file id: (lemmas, est_ms, sha256)}, machines, set sha256); ({}, 0, '') if there is no manifest."""
+    p = os.path.join(root, MANIFEST)
+    if not os.path.exists(p):
+        return {}, 0, ''
+    rows, n, h = {}, 0, ''
+    for l in open(p):
+        if l.startswith('#'):
+            m = re.match(r'^# machines (\d+) sha256 ([0-9a-f]{64})$', l.rstrip('\n'))
+            if m:
+                n, h = int(m.group(1)), m.group(2)
+            continue
+        x = l.rstrip('\n').split('\t')
+        if x[0] == 'file' or len(x) != 4:
+            continue
+        rows[x[0]] = (int(x[1]), int(x[2]), x[3])
+    return rows, n, h
+
+
+def read_stages(root):
+    p = os.path.join(root, MANIFEST)
+    res = {}
+    if os.path.exists(p):
+        for l in open(p):
+            m = re.match(r'^# stage ([a-z]) machines (\d+) sha256 ([0-9a-f]{64})$', l.rstrip('\n'))
+            if m:
+                res[m.group(1)] = (int(m.group(2)), m.group(3))
+    return res
+
+
+def stage_sets(tms_by_shard):
+    by = {}
+    for sh, t in tms_by_shard.items():
+        by.setdefault(stage(sh), []).extend(t)
+    return {k: (len(v), gen_bouncers.set_hash(v)) for k, v in sorted(by.items())}
+
+
+def all_files(root, jobs, per_shard=None):
+    tasks = [(root, s) for s in shards(root)]
+    if jobs > 1 and len(tasks) > 1:
+        import multiprocessing
+        with multiprocessing.Pool(jobs) as pool:
+            res = pool.map(shard_files, tasks, chunksize=4)
+    else:
+        res = [shard_files(t) for t in tasks]
+    rows, tms, bad = [], [], []
+    for sh, r, t, b in sorted(res):
+        rows += r; tms += t; bad += b
+        if per_shard is not None:
+            per_shard[sh] = t
+    return rows, tms, bad
+
+
+def other_claims(root, jobs):
+    """{tm: where} for the TC/CYCLER certificates, the halters tables and the bouncer certificates."""
+    res = gen_bouncers.other_claims(root)
+    per = {}
+    if gen_bouncers.shards(root):
+        gen_bouncers.all_files(root, jobs, per)
+        for sh, tms in per.items():
+            for tm in tms:
+                res.setdefault(tm, 'certs/bouncers/%s.certs.gz' % sh)
+    return res
+
+
+def norm_id(s):
+    s = s.replace('\\', '/')
+    if s.endswith('.v'):
+        s = s[:-2]
+    parts = s.split('/')
+    if len(parts) < 2:
+        raise ValueError('not a CTL file id: %s' % s)
+    return '/'.join(parts[-2:])
+
+
+def cmd_render(a):
+    man, _, _ = read_manifest(a.root)
+    if not man:
+        sys.exit('gen_ctl.py: no manifest %s' % MANIFEST)
+    want = None
+    if a.files:
+        want = set(norm_id(f) for f in a.files)
+        unknown = sorted(want - set(man))
+        if unknown:
+            sys.exit('gen_ctl.py: not in the manifest: %s' % ' '.join(unknown[:5]))
+    sel = sorted(set(f.split('/')[0] for f in (want or man)))
+    n = 0
+    for shard in sel:
+        bad = []
+        certs = read_shard(a.root, shard, bad)
+        if bad:
+            sys.exit('gen_ctl.py: %s' % bad[0])
+        planned = plan_shard(shard, certs)
+        if set(f for f, _ in planned) != set(f for f in man if f.split('/')[0] == shard):
+            sys.exit('gen_ctl.py: the files of shard %s differ from the manifest (run check)' % shard)
+        for fid, g in planned:
+            if want is not None and fid not in want:
+                continue
+            text = render(source(shard), g)
+            if hashlib.sha256(text.encode('ascii')).hexdigest() != man[fid][2] or len(g) != man[fid][0]:
+                sys.exit('gen_ctl.py: rendering of %s differs from the manifest (run check)' % fid)
+            p = os.path.join(a.out, fid + '.v')
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            if not os.path.exists(p) or open(p, encoding='ascii').read() != text:
+                with open(p + '.tmp', 'w', encoding='ascii') as f:
+                    f.write(text)
+                os.replace(p + '.tmp', p)
+            n += 1
+    print('gen_ctl: %d files rendered to %s' % (n, os.path.relpath(a.out, a.root)), file=sys.stderr)
+
+
+def check(root, jobs):
+    """(one-line summary, [problems]) of the complete check (see the module docstring)"""
+    man, mn, mh = read_manifest(root)
+    per = {}
+    rows, tms, bad = all_files(root, jobs, per)
+    if not man:
+        bad.append('missing manifest %s' % MANIFEST)
+    seen = set()
+    for r in rows:
+        m = man.get(r[0])
+        if m is None:
+            bad.append('file %s is not in the manifest' % r[0])
+        elif (r[1], r[2], r[3]) != m:
+            bad.append('file %s: lemmas/estimate/sha256 differ from the manifest' % r[0])
+        seen.add(r[0])
+    for f in man:
+        if f not in seen:
+            bad.append('manifest file %s is not rendered from the certificates' % f)
+    if len(set(tms)) != len(tms):
+        bad.append('%d machines have more than one CTL certificate' % (len(tms) - len(set(tms))))
+    h = gen_bouncers.set_hash(tms)
+    if (len(tms), h) != (mn, mh):
+        bad.append('machine set: %d machines, sha256 %s; the manifest says %d, %s' % (len(tms), h, mn, mh))
+    st, mst = stage_sets(per), read_stages(root)
+    if st != mst:
+        bad.append('per-stage machine sets %s differ from the manifest %s'
+                   % (' '.join('%s:%d' % (k, v[0]) for k, v in st.items()),
+                      ' '.join('%s:%d' % (k, v[0]) for k, v in sorted(mst.items()))))
+    oth = other_claims(root, jobs)
+    ov = sorted(t for t in set(tms) if t in oth)
+    for t in ov[:20]:
+        bad.append('CTL machine %s also in %s' % (t, oth[t]))
+    if len(ov) > 20:
+        bad.append('... %d CTL machines in total also have another certificate or a halters row' % len(ov))
+    return ('gen_ctl check: %d shards, %d files, %d lemmas, machine set sha256 %s%s, %d problems'
+            % (len(per), len(rows), len(tms), h,
+               ''.join('; stage %s: %d lemmas, sha256 %s' % (k, v[0], v[1]) for k, v in st.items()), len(bad))), bad
+
+
+def cmd_check(a):
+    msg, bad = check(a.root, a.jobs)
+    print(msg)
+    for b in bad[:100]:
+        print('PROBLEM', b)
+    return 1 if bad else 0
+
+
+def cmd_manifest(a):
+    per = {}
+    rows, tms, bad = all_files(a.root, a.jobs, per)
+    if bad:
+        for b in bad[:100]:
+            print('PROBLEM', b)
+        sys.exit('gen_ctl.py: invalid certificates, nothing written')
+    if len(set(tms)) != len(tms):
+        sys.exit('gen_ctl.py: duplicate machines, nothing written')
+    p = os.path.join(a.root, MANIFEST)
+    with open(p + '.tmp', 'w') as f:
+        f.write('# machines %d sha256 %s\n' % (len(tms), gen_bouncers.set_hash(tms)))
+        for k, (n, h) in stage_sets(per).items():
+            f.write('# stage %s machines %d sha256 %s\n' % (k, n, h))
+        f.write(MHEADER)
+        for r in rows:
+            f.write('%s\t%d\t%d\t%s\n' % r)
+    os.replace(p + '.tmp', p)
+    print('gen_ctl: manifest with %d files, %d machines' % (len(rows), len(tms)), file=sys.stderr)
+
+
+def cmd_locate(a):
+    for shard in shards(a.root):
+        bad = []
+        certs = read_shard(a.root, shard, bad)
+        if any(c[0] == a.tm for c in certs):
+            for fid, g in plan_shard(shard, certs):
+                for i, c in enumerate(g, 1):
+                    if c[0] == a.tm:
+                        print('ctl/%s\tnh_%d' % (fid, i)); return 0
+    print('not found', file=sys.stderr)
+    return 1
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--root', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+    sp = ap.add_subparsers(dest='cmd', required=True)
+    p = sp.add_parser('render'); p.add_argument('--out'); p.add_argument('files', nargs='*')
+    p = sp.add_parser('check'); p.add_argument('-j', '--jobs', type=int, default=min(8, os.cpu_count() or 1))
+    p = sp.add_parser('manifest'); p.add_argument('-j', '--jobs', type=int, default=min(8, os.cpu_count() or 1))
+    p = sp.add_parser('locate'); p.add_argument('tm')
+    a = ap.parse_args()
+    a.root = os.path.abspath(a.root)
+    if a.cmd == 'render':
+        a.out = os.path.abspath(a.out or os.path.join(a.root, '_build', 'ctl'))
+    sys.exit({'render': cmd_render, 'check': cmd_check, 'manifest': cmd_manifest, 'locate': cmd_locate}[a.cmd](a) or 0)
+
+
+if __name__ == '__main__':
+    main()

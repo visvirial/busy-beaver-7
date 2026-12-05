@@ -22,11 +22,21 @@ grammar: the leading comment, exactly the three import lines of gen_bouncers.py,
     Proof. apply (verify_bouncer_t72i_correct _ <L|R> <n0>%N <n1>%N sp_<i> sh_<i>). vm_cast_no_check (eq_refl true). Time Qed.
 (a list may be empty: []%N) and finally  Definition ALL := (nh_1, ..., nh_k). Print Assumptions ALL.  Their log
 must contain exactly one assumptions block, 'Closed under the global context' (no axiom at all is allowed for the bouncer checker).
+CTL proof files (rendered by scripts/gen_ctl.py; recognized by the import of CTL72) have the grammar: the leading
+comment, exactly the import line of gen_ctl.py, then for i = 1, 2, ... the two lines
+    Lemma nh_<i>: ~halts (TM_from_str "<7-state TM>") c0.
+    Proof. rewrite halts_halts'. apply (decide_nonhalt_spec _ (<constructor> <n> ...)). vm_cast_no_check (eq_refl true). Time Qed.
+(constructor and arity as in scripts/gen_ctl.py) and finally  Definition ALL := (nh_1, ..., nh_k). Print Assumptions ALL.
+Their log must contain exactly one assumptions block whose axioms are all in CTL_ALLOWED: the primitive integer and
+array operations and the axioms that specify them in Coq's standard library (busycoq's CTL.v uses PArray hash tables
+and Uint63 arithmetic): PrimInt63.*, PArray.{array, make, get, set, length, get_make, get_set_same, get_set_other,
+length_make, length_set}, Uint63.{eqb_refl, eqb_correct, ltb_spec, add_spec, mod_spec, of_to_Z}.
 Prints 'lemmas N' and exits 0 if everything passes; otherwise prints the problems and exits 1."""
 import os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gen_bitpack import PROOF_RE  # noqa: E402
+import gen_ctl  # noqa: E402
 
 ALLOWED = re.compile(r'^(PrimInt63\.[A-Za-z0-9_]+|Uint63\.eqb_refl|Uint63\.eqb_correct)$')
 FORBID = re.compile(r'\b(Admitted|admit|Axiom|Axioms|Parameter|Parameters|Hypothesis|Hypotheses|Variable|Variables|'
@@ -37,6 +47,13 @@ LEMMA = re.compile(r'^Lemma (\w+): ~halts \(TM_from_str "(' + TM + r')"\) c0\.$'
 IMPORTS = ('Require Import NArith.', 'Require Import List. Import ListNotations.')
 FROM = re.compile(r'^From BusyCoq Require Import ((?:Individual72|TC72|BPTC)(?: (?:Individual72|TC72|BPTC))*)\.$')
 ALL = re.compile(r'^Definition ALL := \((\w+(?:, \w+)*)\)\.$')
+CTL_ALLOWED = re.compile(r'^(PrimInt63\.[A-Za-z0-9_]+|PArray\.(?:array|make|get|set|length|get_make|get_set_same|'
+                         r'get_set_other|length_make|length_set)|Uint63\.(?:eqb_refl|eqb_correct|ltb_spec|add_spec|'
+                         r'mod_spec|of_to_Z))$')
+C_IMPORTS = ['From BusyCoq Require Import CTL72.']
+C_LEMMA = re.compile(r'^Lemma nh_(\d+): ~halts \(TM_from_str "(' + TM + r')"\) c0\.$')
+C_PROOF = re.compile(r"^Proof\. rewrite halts_halts'\. apply \(decide_nonhalt_spec _ \((" + '|'.join(gen_ctl.ARITY) +
+                     r")((?: (?:0|[1-9]\d{0,17}))+)\)\)\. vm_cast_no_check \(eq_refl true\)\. Time Qed\.$")
 B_IMPORTS = ['From BusyCoq Require Import BouncersT72I.', 'From BusyCoq Require Import Individual72.',
              'Require Import String NArith List. Import ListNotations. Open Scope string.']
 PAIRS = r'\[(?:\(\d+, \d+\)(?:; \(\d+, \d+\))*)?\]'     # may be empty: []%N
@@ -84,6 +101,29 @@ def bouncer_source(lines, bad):
     return names
 
 
+def ctl_source(lines, bad):
+    """grammar of a gen_ctl.py file; returns the lemma names"""
+    i = leading_comment(lines, bad)
+    if lines[i:i + len(C_IMPORTS)] != C_IMPORTS:
+        bad.append('line %d: the imports are not those of scripts/gen_ctl.py' % (i + 1))
+        return []
+    i += len(C_IMPORTS)
+    names = []
+    while i + 1 < len(lines) and lines[i].startswith('Lemma nh_'):
+        k = len(names) + 1
+        lm, pf = C_LEMMA.match(lines[i]), C_PROOF.match(lines[i + 1])
+        if not (lm and pf) or lm.group(1) != str(k) or len(pf.group(2).split()) != gen_ctl.ARITY[pf.group(1)]:
+            bad.append('line %d: lemma %d is not of the generated two-line form' % (i + 1, k))
+            return names
+        names.append('nh_%d' % k)
+        i += 2
+    if not names:
+        bad.append('no lemma')
+    if lines[i:] != ['Definition ALL := (%s).' % ', '.join(names), 'Print Assumptions ALL.', '']:
+        bad.append('line %d: the file does not end with Definition ALL := (nh_1, ...). Print Assumptions ALL.' % (i + 1))
+    return names
+
+
 def main():
     src_path, log_path = sys.argv[1], sys.argv[2]
     src = open(src_path).read()
@@ -94,8 +134,9 @@ def main():
         bad.append('forbidden token in source: %r' % FORBID.search(src.replace('Print Assumptions', '')).group(0))
     lines = src.split('\n')
     bouncer = 'From BusyCoq Require Import BouncersT72I.' in lines
+    ctl = C_IMPORTS[0] in lines
     names = []
-    for i, L in enumerate([] if bouncer else lines):
+    for i, L in enumerate([] if (bouncer or ctl) else lines):
         if L.startswith('Lemma') or L.startswith('Theorem') or L.startswith('Remark') or L.startswith('Fact') \
                 or L.startswith('Corollary') or L.startswith('Proposition') or L.startswith('Example'):
             m = LEMMA.match(L)
@@ -115,6 +156,9 @@ def main():
     i = leading_comment(lines, bad)
     if bouncer:
         names = bouncer_source(lines, bad)
+        i = len(lines)
+    elif ctl:
+        names = ctl_source(lines, bad)
         i = len(lines)
     expect_lemma_part = 0
     for j in range(i, len(lines)):
@@ -162,10 +206,13 @@ def main():
         for a in b:
             if bouncer:
                 bad.append('axiom in a bouncer file (none is allowed): %s' % a)
+            elif ctl:
+                if not CTL_ALLOWED.match(a):
+                    bad.append('axiom outside the CTL allowlist: %s' % a)
             elif not ALLOWED.match(a):
                 bad.append('axiom outside the allowlist: %s' % a)
-    if bouncer and n_pa != 1:
-        bad.append('%d Print Assumptions in a bouncer file, expected 1' % n_pa)
+    if (bouncer or ctl) and n_pa != 1:
+        bad.append('%d Print Assumptions in a %s file, expected 1' % (n_pa, 'bouncer' if bouncer else 'CTL'))
 
     if bad:
         for b in sorted(set(bad)):

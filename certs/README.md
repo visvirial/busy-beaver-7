@@ -92,3 +92,33 @@ the lines unchanged).
 5,000 tape records and at most 200 bouncer candidates (2,419,091 machines), with a budget of 10^9 steps and 2^20
 cells and at most 100 candidates per machine. Its certificates have the same format and are checked by the same
 lemma form; no stage-2 machine also has a stage-1 certificate.
+
+## CTL certificates (`certs/ctl/`) -- DRAFT
+
+`certs/ctl/<shard>.certs.gz` (gzip-compressed text, sorted by machine) hold one line per machine proven by
+busycoq's CTL deciders. Shard `aNNN` holds the machines of stage A of the CTL run that were decided in the input
+chunks `c(10*NNN)` ... `c(10*NNN+9)` (chunks of 5,000 machines of the stage-A input list; <N_SHARDS> shards,
+<N_CTL> machines). Format (space-separated):
+
+```
+<tm> <constructor> <n> <n> ...
+```
+
+| constructor | numbers |
+|---|---|
+| `CPS_LRU_FAR` | `maxT maxS bsz bmaxT len1 len2 len3 LRU_n` |
+| `RWL_mod_FAR` | `maxT maxS bsz bmaxT mnc mod len1 len2` |
+| `CPS_LRU` | `simT maxT maxS bsz bmaxT len1 len2 len3 LRU_n` |
+| `RWL_mod` | `simT maxT maxS bsz bmaxT mnc mod len1 len2` |
+
+(constructors of `DeciderParameter` in busycoq's `CTL.v`; `maxT`/`maxS` are step and size limits of the Coq run,
+`bsz`/`bmaxT` the block size and its simulation limit, the others parameters of the tape language). Each line
+becomes one lemma `~halts (TM_from_str "<tm>") c0` proven with `decide_nonhalt_spec _ (<constructor> <n> ...)`; all
+values are hints, a wrong one makes `Qed` fail.
+
+As for the bouncers, the proof files are not committed: `scripts/gen_ctl.py render` writes them to `_build/ctl/`;
+the packing (sorted by estimated Qed time, files of about 120 s on the reference machine, at most 100 lemmas) is a
+deterministic function of the certificate lines. `certs/ctl/files.tsv` is the manifest (`file lemmas est_ms
+sha256`, plus `# machines <count> sha256 <hash>` and `# stage <letter> machines <count> sha256 <hash>`).
+`scripts/make_ctl_certs.py` built this directory from the stage-A decider result and its Coq check (only terms whose
+lemma compiled; every machine must be in the stage-A input list).
