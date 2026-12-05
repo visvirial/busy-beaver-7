@@ -12,7 +12,7 @@ proven in Coq against busycoq's Turing machine semantics (`TM.v`). The checker r
 decider `TC.v` internally and falls back to it.
 
 A second set of machines is proven non-halting as **bouncers**: `bouncer7` (a 7-state port of meithecatte's bouncer
-decider from busycoq's `beaver/`) found a certificate for 351,200 of the machines that the GPU scan left undecided,
+decider from busycoq's `beaver/`) found a certificate for 434,581 of the machines that the GPU scan left undecided,
 and each certificate is checked in Coq by the **bouncer checker** of this repository (`coq/framework/BouncersVM.v`,
 `BouncersVMT72.v`, `BouncersT72I.v`), a `vm_compute`-friendly reimplementation of busycoq's bouncer verifier
 `Bouncers.v` whose soundness is proven from `Bouncers.v`'s own lemmas, with no axioms at all.
@@ -32,35 +32,42 @@ bitpack proofs of all machines; the old files remain in the git history up to co
 **Bouncers.** The 12,422,945 machines left undecided by the GPU scan were run through `bouncer7` (stage 1 of the
 bouncer run: an exact prefilter that drops machines without any bouncer candidate, then the decider with a budget of
 10^8 steps and 2^18 cells); 351,200 machines got a certificate,
-and every one of them was proven in Coq. Their certificates are in `certs/bouncers/` (gzip-compressed, 49 MB); the
-13,279 proof files are not committed but rendered from the certificates by `scripts/gen_bouncers.py`, and the
-manifest `certs/bouncers/files.tsv` fixes the sha256 of every rendered file (see certs/README.md). No bouncer
-machine has a TC/CYCLER certificate or is listed as a halter (`scripts/check_sources.py` checks this).
+and every one of them was proven in Coq. Stage 2 ran `bouncer7` again on the 2,419,091 machines that stage 1 left
+undecided with at least 5,000 tape records and at most 200 bouncer candidates, with a budget of 10^9 steps and 2^20
+cells and at most 100 candidates per machine; it decided 83,381 more machines, and every one of them was proven
+in Coq with the same checker. The certificates of both stages are in `certs/bouncers/` (gzip-compressed,
+78 MB; stage 2 in the files `<slice>_s2.certs.gz`); the 23,881 proof files are not committed
+but rendered from the certificates by `scripts/gen_bouncers.py`, and the manifest `certs/bouncers/files.tsv` fixes
+the sha256 of every rendered file (see certs/README.md). No machine has more than one bouncer certificate, and no
+bouncer machine has a TC/CYCLER certificate or is listed as a halter (`scripts/check_sources.py` checks this).
 
 <!-- STATUS:BEGIN -->
 Run state: every `TC` and `CYCLER` machine of the final scan result has a bitpack proof here (**finished**); every
-machine decided by stage 1 of the bouncer run has a bouncer proof here (stage 1 **finished**).
+machine decided by stage 1 or stage 2 of the bouncer run has a bouncer proof here (both stages **finished**).
 
 | | count |
 |---|---|
 | holdouts scanned | 12,662,080 |
 | translated cyclers proven (`TC`) | 232,846 |
 | cyclers proven (`CYCLER`) | 292 |
-| bouncers proven (stage 1 of the bouncer run, `certs/bouncers/`) | 351,200 |
-| lemmas in total | 584,338 |
+| bouncers proven (stage 1 of the bouncer run, `certs/bouncers/sNNNN.certs.gz`) | 351,200 |
+| bouncers proven (stage 2 of the bouncer run, `certs/bouncers/sNNNN_s2.certs.gz`) | 83,381 |
+| lemmas in total | 667,719 |
 | proof files (bitpack checker, `coq/proofs/`) | 11,098 |
-| proof files (bouncer checker, rendered from `certs/bouncers/`) | 13,279 |
-| shards | 129 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun) + 1000 bouncer shards (`s0000` ... `s0999`) |
+| proof files (bouncer checker, rendered from `certs/bouncers/`) | 23,881 (stage 1: 13,279, stage 2: 10,602) |
+| shards | 129 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun) + 1000 bouncer shards (`s0000` ... `s0999`) + 1,000 stage-2 bouncer shards (`s0000_s2` ... `s0999_s2`) |
 | machines in `certs/legacy.txt` (proven with `TC.v` instead) | 0 |
 | halting holdouts listed in [halters/](halters/) (not Coq-checked) | 6,009 |
 | long halters (2^30 < steps <= 2^34) found among 1,746,757 sampled `UNKNOWN` machines ([halters/halters_ext.tsv](halters/halters_ext.tsv)) | 5,841 (estimated about 43,400 in the whole list, from the uniform part of the sample) |
 
-Every proof file was compiled with Coq 8.20.1 and busycoq `d7ff927` by `scripts/build.sh` before the commit
-(source check, `coqc`, `scripts/check_log.py`): no failure, only the allowed axioms (none for the bouncer files). The
-machine set of the bitpack lemmas equals the `TC`/`CYCLER` rows of the final scan result exactly, and the machine set
-of the bouncer lemmas equals the Coq-proven set of the bouncer run exactly.
+Every bitpack and stage-1 bouncer proof file was compiled with Coq 8.20.1 and busycoq `d7ff927` by `scripts/build.sh`
+before the commit (source check, `coqc`, `scripts/check_log.py`): no failure, only the allowed axioms (none for the
+bouncer files). Every stage-2 proof file was rendered from these certificates and compiled with `scripts/build.sh`
+before publication; all logs passed `scripts/check_log.py`. The machine set of the bitpack lemmas equals the
+`TC`/`CYCLER` rows of the final scan result exactly, and the machine set of the bouncer lemmas of each stage equals
+the Coq-proven set of that stage of the bouncer run exactly.
 
-Last update: 2026-12-04 UTC
+Last update: 2026-12-05 UTC
 <!-- STATUS:END -->
 
 ## What is proven
@@ -139,7 +146,8 @@ coq/framework/   BB72.v, Individual72.v, TC72.v: 7-state instantiation of busyco
                  (see coq/framework/README.md)
 coq/proofs/      <shard>/<shard>_B<nnnn>.v, proof files rendered from certs/ (see coq/proofs/README.md)
 certs/           <shard>.tsv, one row per proven machine: gpulin certificate + Coq budget (see certs/README.md)
-certs/bouncers/  <shard>.certs.gz, one bouncer certificate per proven machine; files.tsv, the manifest of the
+certs/bouncers/  <shard>.certs.gz (stage 1) and <shard>_s2.certs.gz (stage 2), one bouncer certificate per proven
+                 machine; files.tsv, the manifest of the
                  bouncer proof files (rendered into _build/bouncers/<shard>/<shard>_X<nnnn>.v, not committed)
 halters/         halting holdouts: halters.tsv (main scan), halters_ext.tsv (2^34-step search on sampled machines), see halters/README.md
 tools/           the decider, independent checkers and the generators that produced this repository;
@@ -162,7 +170,7 @@ GNU make, bash, python3. Each proof file needs about 0.7 GB of RAM while compili
 
 ```sh
 git clone --recursive <this repository>    # or: git submodule update --init
-scripts/build.sh -j 4                      # everything (about 360 core-hours for 584,338 lemmas, see below)
+scripts/build.sh -j 4                      # everything (about 1,300 core-hours for 667,719 lemmas, see below)
 scripts/build.sh --framework-only          # busycoq deps + framework only (< 1 minute)
 scripts/build.sh coq/proofs/b000/b000_B0001.v   # selected files
 scripts/build.sh _build/bouncers/s0000/s0000_X0001.v   # selected bouncer files (rendered first)
@@ -188,6 +196,12 @@ of the 13,279 files, 351,200 lemmas, no failure) took 403 core-hours on three ho
 (1.0, 1.85 and 2.4 times the estimate per file depending on the host's load), 8.1 hours of wall time; 3,607 of the
 files were compiled inside the `coqorg/coq:8.20.1` image that the workflows use. Peak RSS was 0.90 GB per coqc
 process.
+
+The stage-2 files (`<slice>_s2/`) are estimated at 940 core-hours on the reference machine with the same
+formula; their certificates are much longer (about 20 times the checking time per lemma), so they are packed into
+files of about 300 s. Rendering them writes about 2.8 GB more. All 10,602 stage-2 files were compiled with
+`scripts/build.sh` on 12 machines in about 8.7 hours of wall-clock time, with no failure; the actual cost was 1.5 to
+2.2 times the estimate above on those machines.
 
 `build.sh`:
 

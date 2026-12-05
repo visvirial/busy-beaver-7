@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""sample.py SEED OUT.v [--lemmas 3] [--max-cost 5] [--bouncer-out B.v] [--bouncer-lemmas 2]:
+"""sample.py SEED OUT.v [--lemmas 3] [--max-cost 5] [--bouncer-out B.v] [--bouncer-lemmas 2]
+                [--bouncer-s2-lemmas 0] [--s2-max-cost 20]:
 write proof files with a pseudo-random sample of lemmas.
 
 The lemmas are drawn (random.Random(SEED)) from all certificate rows (certs/*.tsv) whose estimated Qed time on the
 reference machine (scripts/gen_bitpack.py, est_bp) is at most --max-cost seconds, and rendered by
 scripts/gen_bitpack.py exactly like the repository files, so scripts/check_log.py applies unchanged. With
 --bouncer-out, a second file is written with --bouncer-lemmas machines drawn from certs/bouncers/ (estimate
-scripts/gen_bouncers.py est at most --max-cost), rendered by scripts/gen_bouncers.py. Used by
+scripts/gen_bouncers.py est at most --max-cost) and --bouncer-s2-lemmas more from the stage-2 files
+certs/bouncers/*_s2.certs.gz (estimate at most --s2-max-cost; their lemmas take 10 s or more), rendered by
+scripts/gen_bouncers.py. Used by
 .github/workflows/ci.yml as a quick smoke test of the toolchain; the full check of every file is
 .github/workflows/verify.yml."""
 import argparse, os, random, sys
@@ -20,6 +23,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument('seed'); ap.add_argument('out')
 ap.add_argument('--lemmas', type=int, default=3); ap.add_argument('--max-cost', type=float, default=5.0)
 ap.add_argument('--bouncer-out'); ap.add_argument('--bouncer-lemmas', type=int, default=2)
+ap.add_argument('--bouncer-s2-lemmas', type=int, default=0); ap.add_argument('--s2-max-cost', type=float, default=20.0)
 a = ap.parse_args()
 bad = []
 shards, _ = gen_bitpack.read_certs(ROOT, bad)
@@ -36,21 +40,28 @@ for s, r in pick:
 os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
 open(a.out, 'w').write(gen_bitpack.render_bp('a sample of certs/ (scripts/ci/sample.py)', [r for _, r in pick]))
 if a.bouncer_out:
-    bs = gen_bouncers.shards(ROOT)
-    if not bs:
+    allb = gen_bouncers.shards(ROOT)
+    if not allb:
         sys.exit('sample.py: no certs/bouncers/')
-    # two-stage draw (shard, then machine) so that only a few certificate files are read
     bpick = []
-    for _ in range(100 * a.bouncer_lemmas):
-        if len(bpick) >= a.bouncer_lemmas:
-            break
-        s = rnd.choice(bs)
-        certs = gen_bouncers.read_shard(ROOT, s, bad)
-        if bad:
-            sys.exit('sample.py: invalid bouncer certificates: %s' % bad[0])
-        c = rnd.choice(certs)
-        if gen_bouncers.est(c) <= a.max_cost and c not in bpick:
-            bpick.append(c)
-            print('sample: %s BOUNCER %s dir=%s n0=%s n1=%s est=%.2fs' % (s, c[0], c[1], c[2], c[3], gen_bouncers.est(c)))
+    for st, n, cap in ((1, a.bouncer_lemmas, a.max_cost), (2, a.bouncer_s2_lemmas, a.s2_max_cost)):
+        bs = [s for s in allb if gen_bouncers.stage(s) == st]
+        if n and not bs:
+            print('sample: no stage-%d bouncer certificates, none drawn' % st)
+            continue
+        # two-stage draw (shard, then machine) so that only a few certificate files are read
+        got = 0
+        for _ in range(100 * n):
+            if got >= n:
+                break
+            s = rnd.choice(bs)
+            certs = gen_bouncers.read_shard(ROOT, s, bad)
+            if bad:
+                sys.exit('sample.py: invalid bouncer certificates: %s' % bad[0])
+            c = rnd.choice(certs)
+            if gen_bouncers.est(c) <= cap and c not in bpick:
+                bpick.append(c); got += 1
+                print('sample: %s BOUNCER %s dir=%s n0=%s n1=%s est=%.2fs'
+                      % (s, c[0], c[1], c[2], c[3], gen_bouncers.est(c)))
     os.makedirs(os.path.dirname(os.path.abspath(a.bouncer_out)), exist_ok=True)
     open(a.bouncer_out, 'w').write(gen_bouncers.render('a sample of certs/bouncers/ (scripts/ci/sample.py)', bpick))

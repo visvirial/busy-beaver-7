@@ -63,7 +63,7 @@ jobs:
           SEED: ${{ github.sha }}
         run: |
           python3 scripts/ci/sample.py "$SEED" _build/ci/ci_sample.v --lemmas 3 \
-            --bouncer-out _build/ci/ci_sample_bouncers.v --bouncer-lemmas 2
+            --bouncer-out _build/ci/ci_sample_bouncers.v --bouncer-lemmas 2 --bouncer-s2-lemmas 1
           scripts/build.sh -j 4 --reuse-lib --no-source-check --timeout 900 \
             _build/ci/ci_sample.v _build/ci/ci_sample_bouncers.v
           grep -E 'Finished transaction' _build/logs/_other/ci_sample.log _build/logs/_other/ci_sample_bouncers.log

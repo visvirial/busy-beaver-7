@@ -20,8 +20,8 @@ grammar: the leading comment, exactly the three import lines of gen_bouncers.py,
     Definition sh_<i> : list (N * N) := [(a, b); ...]%N.
     Lemma nh_<i>: ~halts (TM_from_str "<7-state TM>") c0.
     Proof. apply (verify_bouncer_t72i_correct _ <L|R> <n0>%N <n1>%N sp_<i> sh_<i>). vm_cast_no_check (eq_refl true). Time Qed.
-and finally  Definition ALL := (nh_1, ..., nh_k). Print Assumptions ALL.  Their log must contain exactly one
-assumptions block, 'Closed under the global context' (no axiom at all is allowed for the bouncer checker).
+(a list may be empty: []%N) and finally  Definition ALL := (nh_1, ..., nh_k). Print Assumptions ALL.  Their log
+must contain exactly one assumptions block, 'Closed under the global context' (no axiom at all is allowed for the bouncer checker).
 Prints 'lemmas N' and exits 0 if everything passes; otherwise prints the problems and exits 1."""
 import os, re, sys
 
@@ -39,7 +39,7 @@ FROM = re.compile(r'^From BusyCoq Require Import ((?:Individual72|TC72|BPTC)(?: 
 ALL = re.compile(r'^Definition ALL := \((\w+(?:, \w+)*)\)\.$')
 B_IMPORTS = ['From BusyCoq Require Import BouncersT72I.', 'From BusyCoq Require Import Individual72.',
              'Require Import String NArith List. Import ListNotations. Open Scope string.']
-PAIRS = r'\[\(\d+, \d+\)(?:; \(\d+, \d+\))*\]'
+PAIRS = r'\[(?:\(\d+, \d+\)(?:; \(\d+, \d+\))*)?\]'     # may be empty: []%N
 B_DEF = re.compile(r'^Definition (sp|sh)_(\d+) : list \(N \* N\) := ' + PAIRS + r'%N\.$')
 B_LEMMA = re.compile(r'^Lemma nh_(\d+): ~halts \(TM_from_str "(' + TM + r')"\) c0\.$')
 B_PROOF = re.compile(r'^Proof\. apply \(verify_bouncer_t72i_correct _ [LR] \d+%N \d+%N sp_(\d+) sh_(\d+)\)\. '

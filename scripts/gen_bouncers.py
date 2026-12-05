@@ -21,6 +21,7 @@ usage: scripts/gen_bouncers.py [--root R] render [--out DIR] [FILE ...]
 
 Certificate line (bouncer7 --certs, one machine per line, gzip-compressed per shard):
     <tm> <dir L|R> <n0> <n1> [(w, r); ...] [(k, n); ...]
+(either list may be empty, `[]`; this happens for a few stage-2 shift lists)
 Every line becomes exactly one lemma (i = position in the file, from 1):
 
     Definition sp_<i> : list (N * N) := [(w, r); ...]%N.
@@ -31,24 +32,32 @@ Every line becomes exactly one lemma (i = position in the file, from 1):
 and every file ends with  Definition ALL := (nh_1, ..., nh_k). Print Assumptions ALL.
 The certificate values are hints only: a wrong value makes Qed fail and can never produce a false lemma.
 
+Stages: the bouncer run had two stages. Stage 1 shards are s0000 ... s0999; stage 2 (the machines of slice sNNNN
+that stage 1 left undecided, run again with larger decider limits) are s0000_s2 ... s0999_s2. A stage-2 shard
+exists only if stage 2 decided at least one machine of that slice. The manifest states the count and set sha256 of
+every stage (`# stage <k> machines <n> sha256 <h>`) besides that of all bouncer machines; a machine may have only
+one bouncer certificate in the whole directory.
+
 Packing (deterministic, depends only on the certificate lines): per shard, the machines are sorted by estimated
-Qed time and then by TM; files are filled in this order and closed when the estimate reaches TARGET_S seconds or
-the file has MAX_PER_FILE lemmas. Files are <shard>/<shard>_X<nnnn>.v. The estimate (reference machine: one core,
-Coq 8.20.1, the same unit as scripts/gen_bitpack.py) is
+Qed time and then by TM; files are filled in this order and closed when the estimate reaches TARGET_S[stage]
+seconds or the file has MAX_PER_FILE lemmas. Files are <shard>/<shard>_X<nnnn>.v. The estimate (reference machine:
+one core, Coq 8.20.1, the same unit as scripts/gen_bitpack.py) is
     EST_LEMMA + n0 * EST_N0 + n1 * EST_N1 per lemma, + FILE_S per file.
+(Stage-2 certificates take about 20 times as long to check, about 40 s per lemma on the reference machine, so their
+files are larger: TARGET_S is 300 s for stage 2.)
 """
 import argparse, gzip, hashlib, os, re, sys
 
-TARGET_S = 60.0
+TARGET_S = {1: 60.0, 2: 300.0}
 MAX_PER_FILE = 100
 FILE_S = 1.0
 EST_LEMMA = 0.06
 EST_N0 = 1.25e-7
 EST_N1 = 2.8e-7
 
-SHARDRE = re.compile(r'^s\d{4}$')
+SHARDRE = re.compile(r'^s\d{4}(?:_s2)?$')
 TMRE = r'(?:[01][LR][A-G]|---){2}(?:_(?:[01][LR][A-G]|---){2}){6}'
-PAIRS = r'\[\(\d+, \d+\)(?:; \(\d+, \d+\))*\]'
+PAIRS = r'\[(?:\(\d+, \d+\)(?:; \(\d+, \d+\))*)?\]'     # may be empty (stage 2 has a few `[]` shift lists)
 CERTRE = re.compile(r'^(' + TMRE + r') ([LR]) (0|[1-9]\d*) (0|[1-9]\d*) (' + PAIRS + r') (' + PAIRS + r')$')
 NUMRE = re.compile(r'\b0\d')
 MANIFEST = os.path.join('certs', 'bouncers', 'files.tsv')
@@ -62,6 +71,11 @@ Require Import String NArith List. Import ListNotations. Open Scope string.
 """
 PROOF = ('Proof. apply (verify_bouncer_t72i_correct _ %s %s%%N %s%%N sp_%d sh_%d). '
          'vm_cast_no_check (eq_refl true). Time Qed.')
+
+
+def stage(shard):
+    """1 for a stage-1 shard sNNNN, 2 for a stage-2 shard sNNNN_s2"""
+    return 2 if shard.endswith('_s2') else 1
 
 
 def est(c):
@@ -124,7 +138,7 @@ def plan_shard(shard, certs):
     groups, cur, e = [], [], FILE_S
     for c in part:
         cur.append(c); e += est(c)
-        if e >= TARGET_S or len(cur) >= MAX_PER_FILE:
+        if e >= TARGET_S[stage(shard)] or len(cur) >= MAX_PER_FILE:
             groups.append(cur); cur, e = [], FILE_S
     if cur:
         groups.append(cur)
@@ -166,8 +180,29 @@ def read_manifest(root):
     return rows, n, h
 
 
-def all_files(root, jobs):
-    """run shard_files over every shard (in parallel); returns ([rows], [tms], [problems])."""
+def read_stages(root):
+    """{stage: (machines, set sha256)} from the '# stage' lines of the manifest ({} if there are none)"""
+    p = os.path.join(root, MANIFEST)
+    res = {}
+    if os.path.exists(p):
+        for l in open(p):
+            m = re.match(r'^# stage (\d+) machines (\d+) sha256 ([0-9a-f]{64})$', l.rstrip('\n'))
+            if m:
+                res[int(m.group(1))] = (int(m.group(2)), m.group(3))
+    return res
+
+
+def stage_sets(tms_by_shard):
+    """{stage: (machines, set sha256)} computed from {shard: [tm]}"""
+    by = {}
+    for sh, t in tms_by_shard.items():
+        by.setdefault(stage(sh), []).extend(t)
+    return {k: (len(v), set_hash(v)) for k, v in sorted(by.items())}
+
+
+def all_files(root, jobs, per_shard=None):
+    """run shard_files over every shard (in parallel); returns ([rows], [tms], [problems]).
+    If per_shard is a dict, it receives {shard: [tm]}."""
     tasks = [(root, s) for s in shards(root)]
     if jobs > 1 and len(tasks) > 1:
         import multiprocessing
@@ -176,8 +211,10 @@ def all_files(root, jobs):
     else:
         res = [shard_files(t) for t in tasks]
     rows, tms, bad = [], [], []
-    for _, r, t, b in sorted(res):
+    for sh, r, t, b in sorted(res):
         rows += r; tms += t; bad += b
+        if per_shard is not None:
+            per_shard[sh] = t
     return rows, tms, bad
 
 
@@ -253,7 +290,8 @@ def cmd_render(a):
 def check(root, jobs):
     """(one-line summary, [problems]) of the complete check (see the module docstring)"""
     man, mn, mh = read_manifest(root)
-    rows, tms, bad = all_files(root, jobs)
+    per = {}
+    rows, tms, bad = all_files(root, jobs, per)
     if not man:
         bad.append('missing manifest %s' % MANIFEST)
     seen = set()
@@ -272,14 +310,21 @@ def check(root, jobs):
     h = set_hash(tms)
     if (len(tms), h) != (mn, mh):
         bad.append('machine set: %d machines, sha256 %s; the manifest says %d, %s' % (len(tms), h, mn, mh))
+    st, mst = stage_sets(per), read_stages(root)
+    if mst or set(st) - {1}:            # a stage-1-only manifest may omit the stage lines
+        if st != mst:
+            bad.append('per-stage machine sets %s differ from the manifest %s'
+                       % (' '.join('%d:%d' % (k, v[0]) for k, v in st.items()),
+                          ' '.join('%d:%d' % (k, v[0]) for k, v in sorted(mst.items()))))
     oth = other_claims(root)
     ov = sorted(t for t in set(tms) if t in oth)
     for t in ov[:20]:
         bad.append('bouncer machine %s also in %s' % (t, oth[t]))
     if len(ov) > 20:
         bad.append('... %d machines in total also have a TC/CYCLER certificate or a halters row' % len(ov))
-    return ('gen_bouncers check: %d shards, %d files, %d lemmas, machine set sha256 %s, %d problems'
-            % (len(set(r[0].split('/')[0] for r in rows)), len(rows), len(tms), h, len(bad))), bad
+    return ('gen_bouncers check: %d shards, %d files, %d lemmas, machine set sha256 %s%s, %d problems'
+            % (len(set(r[0].split('/')[0] for r in rows)), len(rows), len(tms), h,
+               ''.join('; stage %d: %d lemmas, sha256 %s' % (k, v[0], v[1]) for k, v in st.items()), len(bad))), bad
 
 
 def cmd_check(a):
@@ -291,7 +336,8 @@ def cmd_check(a):
 
 
 def cmd_manifest(a):
-    rows, tms, bad = all_files(a.root, a.jobs)
+    per = {}
+    rows, tms, bad = all_files(a.root, a.jobs, per)
     if bad:
         for b in bad[:100]:
             print('PROBLEM', b)
@@ -301,6 +347,8 @@ def cmd_manifest(a):
     p = os.path.join(a.root, MANIFEST)
     with open(p + '.tmp', 'w') as f:
         f.write('# machines %d sha256 %s\n' % (len(tms), set_hash(tms)))
+        for k, (n, h) in stage_sets(per).items():
+            f.write('# stage %d machines %d sha256 %s\n' % (k, n, h))
         f.write(MHEADER)
         for r in rows:
             f.write('%s\t%d\t%d\t%s\n' % r)

@@ -47,12 +47,14 @@ fired (`q a b hash src`), and the compute-host column of the internal result fil
 ## Bouncer certificates (`certs/bouncers/`)
 
 `certs/bouncers/<shard>.certs.gz` (shards `s0000` ... `s0999`, gzip-compressed text) hold one line per machine
-proven by the bouncer checker, 351,200 machines in total. The input of the bouncer run were the 12,422,945 holdouts
+proven by the bouncer checker in stage 1 of the bouncer run, 351,200 machines in total, and
+`certs/bouncers/<shard>_s2.certs.gz` those of stage 2, 83,381 machines in 1,000 files (a slice without
+any stage-2 machine has no file). The input of the bouncer run were the 12,422,945 holdouts
 that the gpulin scan left undecided (`UNKNOWN` rows of the main scan and the rows of the `OUT` rerun that are not
 `TC`, `CYCLER` or `HALT`), cut into 1000 stride slices `s0000` ... `s0999`; the lines are in the order the bouncer decider
 (`bouncer7`, a 7-state port of meithecatte's bouncer decider `beaver/src/decider/bouncers.rs` in the busycoq
 repository, which produces certificates for busycoq's `Bouncers.v`) wrote them. Format
-(space-separated, exactly as `bouncer7 --certs` prints it):
+(space-separated, exactly as `bouncer7 --certs` prints it; either list may be empty, `[]`):
 
 ```
 <tm> <dir> <n0> <n1> [(w, r); ...] [(k, n); ...]
@@ -74,11 +76,19 @@ wrong one makes `Qed` fail.
 The proof files are not committed. `scripts/gen_bouncers.py render` writes them to `_build/bouncers/<shard>/` (about
 2.2 GB of text; `scripts/build.sh` does this automatically); the packing into files (sorted by estimated Qed time,
 files of about 60 s on the reference machine, at most 100 lemmas) is a deterministic function of the certificate
-lines. `certs/bouncers/files.tsv` is the manifest: one row per proof file (`file lemmas est_ms sha256`; `est_ms` is
+lines (files of about 60 s for stage 1 and about 300 s for stage 2, whose lemmas take much longer).
+`certs/bouncers/files.tsv` is the manifest: one row per proof file (`file lemmas est_ms sha256`; `est_ms` is
 the estimated compile time on the reference machine), and a first line `# machines <count> sha256 <hash>` with the
-number of machines and the sha256 of their sorted list (one machine per line). `scripts/gen_bouncers.py` refuses to
+number of machines and the sha256 of their sorted list (one machine per line), followed by one such line per stage
+(`# stage <k> machines <count> sha256 <hash>`). `scripts/gen_bouncers.py` refuses to
 write a file whose text differs from the manifest, and `scripts/check_sources.py` re-renders every file and compares.
 `scripts/gen_bouncers.py locate <tm>` prints the file and lemma of a machine.
 
-`scripts/make_bouncer_certs.py` built this directory from the result tree of the bouncer run (it requires that every
-certificate's lemma was compiled successfully in that run and copies the lines unchanged).
+`scripts/make_bouncer_certs.py` built this directory from the result tree of the bouncer run (`--mode s3` for stage 1,
+`--mode s4` for stage 2; it requires that every certificate's lemma was compiled successfully in that run and copies
+the lines unchanged).
+
+**Stage 2.** Stage 2 ran `bouncer7` again on the machines of each slice that stage 1 left `UNDECIDED` with at least
+5,000 tape records and at most 200 bouncer candidates (2,419,091 machines), with a budget of 10^9 steps and 2^20
+cells and at most 100 candidates per machine. Its certificates have the same format and are checked by the same
+lemma form; no stage-2 machine also has a stage-1 certificate.

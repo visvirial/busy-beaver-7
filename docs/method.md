@@ -106,15 +106,19 @@ same state at the same end and the new symbolic tape is a special case of the ol
   produces exactly these certificates. Stage 1 ran on the 12,422,945 machines left undecided by the GPU scan, with a
   budget of 10^8 steps and 2^18 cells, after an exact prefilter that only drops machines without any bouncer
   candidate (the prefilter cannot drop a machine that `bouncer7` would decide). It decided 351,200 machines.
+  Stage 2 ran on the 2,419,091 machines that stage 1 left undecided with at least 5,000 tape records and at most
+  200 bouncer candidates, with a budget of 10^9 steps and 2^20 cells and at most 100 candidates per machine (the
+  same prefilter first). It decided 83,381 more machines.
 - **Coq**: `verify_bouncer_t72i_correct` (`coq/framework/BouncersT72I.v`): the same certificate semantics as
   `verify_bouncer`, reimplemented with structural `Fixpoint`s over binary step counts so that `vm_compute` evaluates
   it in time linear in the steps (busycoq's `Program`/well-founded definitions are exponential under `vm_compute`),
   with the machine and its mirror image tabulated once. Soundness is proven from `Bouncers.v`'s own lemmas; unlike
   busycoq's `verify_bouncer_correct` it needs no functional extensionality, so the lemmas are axiom-free.
 - **Proof files** are rendered from the certificates (`scripts/gen_bouncers.py`), not committed; the manifest
-  `certs/bouncers/files.tsv` pins the sha256 of every rendered file. Every one of the 351,200 lemmas was compiled in
-  the bouncer run on the compute hosts (files of 30 lemmas) and again, in the repository layout, with
-  `scripts/build.sh` before the commit.
+  `certs/bouncers/files.tsv` pins the sha256 of every rendered file. Every one of the 351,200 stage-1 lemmas was
+  compiled in the bouncer run on the compute hosts (files of 30 lemmas) and again, in the repository layout, with
+  `scripts/build.sh` before the commit. Every one of the 83,381 stage-2 lemmas was compiled in the bouncer run
+  (files of 10 lemmas, the same checker and lemma text); The stage-2 files were compiled in full before publication, split over several machines by file list; the logs were checked with scripts/check_log.py.
 
 ## 3. Verification chain
 
