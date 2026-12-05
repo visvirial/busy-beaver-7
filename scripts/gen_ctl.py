@@ -57,11 +57,12 @@ import gen_bouncers  # noqa: E402
 
 TARGET_S = 120.0
 MAX_PER_FILE = 100
-EST_FILE = 2.0                         # loading CTL72 and its dependencies
+EST_FILE = 2.5                         # loading CTL72 and its dependencies
 # per-lemma estimate: base seconds + seconds per unit of maxT (calibrated on stage A test compiles, Coq 8.20.1)
-# (the Qed time is the work the decider actually does, which is usually far below the limit maxT: on stage A,
-# FAR lemmas took 1.7 s on average at maxT = 200000 and about 3 s at maxT = 2000000, CTL lemmas 0.01 - 0.2 s)
-EST_BASE = {'CPS_LRU_FAR': 1.5, 'RWL_mod_FAR': 1.5, 'CPS_LRU': 0.05, 'RWL_mod': 0.1}
+# (the Qed time is the work the decider actually does, which is usually far below the limit maxT. Stage-A test:
+# FAR lemmas 1.3 s on average on the reference machine at maxT = 200000, about 2.7 s at maxT = 2000000 (retries);
+# CTL lemmas (simT > 0) 0.01 - 0.5 s; loading CTL72 2.5 s per file)
+EST_BASE = {'CPS_LRU_FAR': 1.1, 'RWL_mod_FAR': 1.1, 'CPS_LRU': 0.05, 'RWL_mod': 0.1}
 EST_T = {'CPS_LRU_FAR': 1e-6, 'RWL_mod_FAR': 1e-6, 'CPS_LRU': 1e-6, 'RWL_mod': 1e-6}
 ARITY = {'CPS_LRU_FAR': 8, 'RWL_mod_FAR': 8, 'CPS_LRU': 9, 'RWL_mod': 9}
 MAXT_POS = {'CPS_LRU_FAR': 0, 'RWL_mod_FAR': 0, 'CPS_LRU': 1, 'RWL_mod': 1}   # index of maxT among the numbers

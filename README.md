@@ -207,7 +207,8 @@ busycoq/         git submodule, ccz181078/busycoq pinned at d7ff927 (branch BB6)
 ## Checking the proofs
 
 Requirements: Coq 8.20.x (the proofs were checked with 8.20.1; the native compiler is not needed),
-GNU make, bash, python3. Each proof file needs about 0.7 GB of RAM while compiling (bouncer files up to 0.9 GB).
+GNU make, bash, python3. Each proof file needs about 0.7 GB of RAM while compiling (bouncer files up to 0.9 GB,
+CTL files about 1.0 GB).
 
 ```sh
 git clone --recursive <this repository>    # or: git submodule update --init
@@ -240,8 +241,8 @@ of the 13,279 files, 351,200 lemmas, no failure) took 403 core-hours on three ho
 files were compiled inside the `coqorg/coq:8.20.1` image that the workflows use. Peak RSS was 0.90 GB per coqc
 process.
 
-The CTL files are estimated at <CTL_REF_HOURS> core-hours on the reference machine (`scripts/gen_ctl.py`: 1.5 s per
-FAR lemma plus `maxT * 1e-6` s, 0.05 s per CTL lemma, 2 s per file, files of about 120 s; measured on stage-A test
+The CTL files are estimated at <CTL_REF_HOURS> core-hours on the reference machine (`scripts/gen_ctl.py`: 1.1 s per
+FAR lemma plus `maxT * 1e-6` s, 0.05 s per CTL lemma, 2.5 s per file, files of about 120 s; measured on stage-A test
 compiles: <MEAN_S> s per lemma on average, at most <MAX_S> s).
 
 The stage-2 files (`<slice>_s2/`) are estimated at 940 core-hours on the reference machine with the same
