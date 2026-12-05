@@ -127,8 +127,18 @@ champions, and the option grid of `bouncer7` (`--max-candidates`, `--cycle-limit
 
 Measured speed (same inputs, alternating runs, ratio of CPU time new/old): `bouncer7` 0.083 with the stage-1 and
 0.058 with the stage-2 settings, `bpf` about 0.26; the peak memory of a stage-2 `bouncer7` job fell from about 4.7 GB
-to 0.7 GB. Machines whose time goes to the symbolic cycle check gain less (about 0.76). With GCC 15.3.0 the new `bpf`
+to 0.7 GB. Machines whose time goes to the symbolic cycle check gained less in this round (about 0.76; see the second round below). With GCC 15.3.0 the new `bpf`
 builds to sha256 `624689bc5d7332c155344cd077a8e2a64d0f1cb28e649be24ab8fb6d5d7a5257`; `certsim` is unchanged.
+
+A second round replaced the hot path of the symbolic cycle check in `bouncer7` (`bouncers.rs`, `turing.rs`) by a
+byte-tape implementation (`check_cycle_bytes`) with its own shift rules and macro steps of 8 cells. The old symbolic
+code stays as the reference (`BOUNCER7_CHECKENUM=1` compares both at run time) and as the fallback for more than 254
+repeaters or an empty repeater, which the run never reaches. The output is again unchanged: checked against the run's
+binaries on 498 cycle-heavy stage-1 and stage-2 machines (every column except the time, every certificate line), on
+the 12 sets of the first round (including `bpf`), on 1,067 further machines against the rows of the run, at the
+cycle-limit boundaries, with `--cycle-factor 0.1`, with overflow checks enabled, and by `test/run_test.sh` and
+`cargo test`. Measured speed against the first round (same inputs, alternating runs, ratio of CPU time new/old):
+0.168 on cycle-heavy stage-1 machines and 0.382 on cycle-heavy stage-2 machines, about 0.95 on the others.
 
 ## Test sets of the decider
 

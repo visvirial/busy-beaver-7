@@ -23,6 +23,7 @@ pub enum Dir {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Enum)]
+#[repr(u8)] // [cycstep] S0 = 0, S1 = 1 as bytes (bouncers.rs byte tape)
 pub enum Sym {
     S0,
     S1,
