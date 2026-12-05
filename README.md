@@ -149,7 +149,9 @@ scripts/         make_certs.py (builds certs/ from the gpulin rows and the tcpla
                  gen_bouncers.py (renders the bouncer proof files, manifest, locate), build.sh (compile + axiom
                  check), check_log.py, check_sources.py, ci/ (helpers of the GitHub Actions workflows)
 docs/method.md   decider specification, verification chain, review findings
-LICENSE          MIT; LICENSES/busycoq-MIT.txt is busycoq's license (framework files are derived from it)
+dev/             working sources as used (experiments, run orchestration, ops scripts); unmaintained archive, see dev/README.md
+LICENSE          MIT; LICENSES/busycoq-MIT.txt is busycoq's license (framework files are derived from it);
+                 LICENSES/David-BB7-GPU-Deciders-MIT.txt covers two ports in dev/
 busycoq/         git submodule, ccz181078/busycoq pinned at d7ff927 (branch BB6)
 ```
 

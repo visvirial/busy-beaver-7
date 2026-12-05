@@ -1,0 +1,9 @@
+BB(7) status data (2026-11-29)
+Kept on host_a: $SCRATCH/bb7/status/bb7_holdouts_12662080.txt.gz
+  = reconstructed current list (TMBR Nov 2026 count 12,662,080), one TM per line, 48-char std format, '---' undefined.
+  md5 of uncompressed = 6e1eb8b1729e4274a9e985a377261814
+Deleted on host_a after use (re-download: scripts/rebuild_current_list.sh, Google Drive ids in it):
+  h15743264.zip (7x2_holdouts_15743264.txt.zip, 94 MB), inf3050135.zip (38 MB), halt37807.zip, novel6758.zip,
+  gpuchild66136.zip, and intermediate sorted txt files.
+Local raw/: sample1000.txt (random 1000 of current list), novel6758.zip, gpuchild66136.zip (pending DavidSG children,
+  not yet merged), wiki raw snapshots, Drive Phase README, jeff87654_BB7_coq_nonhalt_131.txt (129 still in list).

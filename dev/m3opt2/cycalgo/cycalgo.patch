@@ -1,0 +1,690 @@
+diff --git a/tools/bouncers/bouncer7/src/bouncers.rs b/tools/bouncers/bouncer7/src/bouncers.rs
+index 0821a2b..ee63692 100644
+--- a/tools/bouncers/bouncer7/src/bouncers.rs
++++ b/tools/bouncers/bouncer7/src/bouncers.rs
+@@ -151,6 +151,8 @@ pub fn decide_bouncer(tm: &TM, params: &Params) -> (Result<Cert, FailReason>, St
+     stats.sim_steps = detector.steps_taken;
+ 
+     let mut shift_buf = vec![];
++    // [cycalgo] shift-rule memo shared by all cycle checks of this machine (same TM)
++    let mut memo = ShiftMemo::new();
+     let mut lcp_index: Option<LcpIndex> = None;
+     let mut greedy_calls = 0usize;
+ 
+@@ -215,14 +217,19 @@ pub fn decide_bouncer(tm: &TM, params: &Params) -> (Result<Cert, FailReason>, St
+                 } else {
+                     params.cycle_limit
+                 };
+-                let res = check_cycle(tm, &symbolic, progression, limit, &mut shift_buf, true);
++                let res = check_cycle(tm, &symbolic, progression, limit, &mut shift_buf, true,
++                    if no_memo() { None } else { Some(&mut memo) });
+                 if check_enum() {
+-                    assert_eq!(res, check_cycle(tm, &symbolic, progression, limit, &mut shift_buf, false), "cycle check mismatch");
++                    assert_eq!(res, check_cycle(tm, &symbolic, progression, limit, &mut shift_buf, false, None), "cycle check mismatch");
+                 }
+                 if let Some(mut cert) = res {
+                     cert.meta.period = period;
+                     cert.meta.triple_offset = offset;
+                     cert.meta.split_algo = algo_name;
++                    if memo.verify || std::env::var_os("BOUNCER7_MEMOSTAT").is_some() {
++                        eprintln!("MEMOSTAT\t{tm}\tplook {} phit {} pentries {} pfull {} pcells {} shift entries {}", memo.plook, memo.phit, memo.pentries.len(), memo.pfull, memo.pcells, memo.entries.len());
++        eprintln!("MEMOCHECK\t{tm}\t{} shift hits verified\t{} entries\t{} plain hits verified\t{} entries", memo.verified, memo.entries.len(), memo.pverified, memo.pentries.len());
++                    }
+                     return (Ok(cert), stats);
+                 }
+                 prev = Some(symbolic);
+@@ -230,6 +237,10 @@ pub fn decide_bouncer(tm: &TM, params: &Params) -> (Result<Cert, FailReason>, St
+         }
+     }
+ 
++    if memo.verify || std::env::var_os("BOUNCER7_MEMOSTAT").is_some() {
++        eprintln!("MEMOSTAT\t{tm}\tplook {} phit {} pentries {} pfull {} pcells {} shift entries {}", memo.plook, memo.phit, memo.pentries.len(), memo.pfull, memo.pcells, memo.entries.len());
++        eprintln!("MEMOCHECK\t{tm}\t{} shift hits verified\t{} entries\t{} plain hits verified\t{} entries", memo.verified, memo.entries.len(), memo.pverified, memo.pentries.len());
++    }
+     (Err(reason), stats)
+ }
+ 
+@@ -239,6 +250,18 @@ fn check_enum() -> bool {
+     *D.get_or_init(|| std::env::var_os("BOUNCER7_CHECKENUM").is_some())
+ }
+ 
++fn memo_check() -> bool {
++    use std::sync::OnceLock;
++    static D: OnceLock<bool> = OnceLock::new();
++    *D.get_or_init(|| std::env::var_os("BOUNCER7_MEMOCHECK").is_some())
++}
++
++fn no_memo() -> bool {
++    use std::sync::OnceLock;
++    static D: OnceLock<bool> = OnceLock::new();
++    *D.get_or_init(|| std::env::var_os("BOUNCER7_NOMEMO").is_some())
++}
++
+ fn debug() -> bool {
+     use std::sync::OnceLock;
+     static D: OnceLock<bool> = OnceLock::new();
+@@ -253,10 +276,11 @@ fn check_cycle(
+     cycle_limit: u64,
+     shift_buf: &mut Vec<Sym>,
+     fast: bool,
++    memo: Option<&mut ShiftMemo>,
+ ) -> Option<Cert> {
+     let state = progression[1].state;
+     let dir = progression[1].dir;
+-    SymbolicTM::with(tm, symbolic, state, dir, cycle_limit, |mut tm| {
++    SymbolicTM::with(tm, symbolic, state, dir, cycle_limit, memo, |mut tm| {
+         // `initial` is like `symbolic`, but aligned
+         let initial = tm.tape.clone();
+         let mut cycle_steps = 0;
+@@ -416,6 +440,237 @@ fn is_special_case_right<'a, 'b>(
+     stencil.next().is_none()
+ }
+ 
++/// [cycalgo] Memo of shift-rule simulations, valid for one TM (one `decide_bouncer` call).
++///
++/// The in-slice run of a shift rule (`SymbolicTM::step` on a `Segment::Repeat`) is a deterministic
++/// function of: the state, the direction (which fixes the start cell: the repeater cell next to the
++/// wall), the repeater cells, the wall cells it visits, and - only when the head leaves the slice
++/// through the far end of the wall - the wall length. The run reads no other cell. Everything the
++/// rule produces is a function of that run: the step count, the end state and exit side, the tail
++/// length, the tail comparison with the (visited) wall cells and the written cells. So an entry
++/// recorded from a completed run (no budget hit) is reused iff state, direction and repeater are
++/// equal, the first `e` wall cells next to the repeater are plain and equal to the recorded ones,
++/// and, if the recorded run left through the far end, the wall has exactly `e` cells. The budget is
++/// applied as in the simulation: it fails iff steps_taken + steps > cycle_limit.
++#[derive(Debug)]
++struct ShiftMemo {
++    map: std::collections::HashMap<u64, Vec<u32>>,
++    entries: Vec<MemoEntry>,
++    cells: usize,
++    /// env BOUNCER7_MEMOCHECK: simulate every rule and assert that each memo hit agrees
++    verify: bool,
++    verified: u64,
++    pmap: std::collections::HashMap<u64, Vec<u32>>,
++    pentries: Vec<PlainEntry>,
++    pcells: usize,
++    pverified: u64,
++    pwin: usize,
++    pbucket: usize,
++    plook: u64,
++    phit: u64,
++    pfull: u64,
++}
++
++/// [cycalgo] Memo entry of one plain run (`sym_run` from a plain cell up to the first stop).
++///
++/// A run is a deterministic function of the start state, the original symbols of the cells it
++/// reads (a contiguous range [lo, hi] around the start cell, all plain) and the kind of the cell
++/// where it stops (exit = lo - 1 or hi + 1: left tape end, right tape end, or a repeater). The
++/// facing direction at the start does not matter (only the start cell index does). The outcome
++/// (`Check` vs `Slow`) follows from the exit and the end state/direction exactly as in the loop.
++/// Only runs without halt and without a budget stop are stored; the budget is applied on reuse
++/// as in the loop (stop iff steps_taken + steps > cycle_limit).
++#[derive(Debug)]
++struct PlainEntry {
++    s0: u8,
++    /// start index - lo
++    off: usize,
++    orig: Box<[Sym]>,
++    fin: Box<[Sym]>,
++    /// exit index - lo (-1 or hi - lo + 1)
++    exit: isize,
++    /// exit cell: 0 = left of the tape, 1 = right of the tape, 2 = a repeater
++    kind: u8,
++    e_last: u8,
++    steps: u64,
++}
++
++#[derive(Debug)]
++struct MemoEntry {
++    state: State,
++    dir: Dir,
++    rep: Box<[Sym]>,
++    /// visited wall cells, in tape order (dir L: the `e` cells right of the repeater; dir R: left of it)
++    wall: Box<[Sym]>,
++    far: bool,
++    steps: u64,
++    /// None = the rule fails (any upstream failure test)
++    tail_len: Option<usize>,
++    /// tail ++ new repeater (dir L) / new repeater ++ tail (dir R)
++    out: Box<[Sym]>,
++}
++
++const MEMO_BUCKET_MAX: usize = 64;
++const MEMO_CELLS_MAX: usize = 1 << 25;
++const PBUCKET_MAX: usize = 1024;
++const PWIN: usize = 8;
++
++impl ShiftMemo {
++    fn new() -> Self {
++        ShiftMemo { map: std::collections::HashMap::new(), entries: vec![], cells: 0,
++            verify: memo_check(), verified: 0,
++            pmap: std::collections::HashMap::new(), pentries: vec![], pcells: 0, pverified: 0,
++            pwin: std::env::var("BOUNCER7_PWIN").ok().and_then(|x| x.parse().ok()).unwrap_or(PWIN),
++            pbucket: std::env::var("BOUNCER7_PBUCKET").ok().and_then(|x| x.parse().ok()).unwrap_or(PBUCKET_MAX),
++            plook: 0, phit: 0, pfull: 0 }
++    }
++
++    fn hash(state: State, dir: Dir, rep: &[Sym]) -> u64 {
++        let mut h: u64 = (state as u64) << 1 | (dir == Dir::R) as u64;
++        h = (h ^ rep.len() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
++        for &x in rep {
++            h = (h ^ x as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(29);
++        }
++        h
++    }
++
++    /// Bucket hash of a plain run start: the state and up to PWIN plain cells on each side of
++    /// the start cell (stopping at a repeater or a tape end). Only an index: entries are matched
++    /// by full comparison in `plookup`.
++    fn window_hash(t: &[Segment<'_>], idx: usize, s0: u8, pwin: usize) -> u64 {
++        const M: u64 = 0x9E37_79B9_7F4A_7C15;
++        let mut h = (s0 as u64 + 1).wrapping_mul(M);
++        let mut j = idx;
++        let mut n = 0;
++        while j < t.len() && n < pwin {
++            let Segment::Sym(x) = t[j] else { break };
++            h = (h ^ (x as u64 + 1)).wrapping_mul(M).rotate_left(23);
++            j += 1;
++            n += 1;
++        }
++        h = (h ^ (100 + n as u64)).wrapping_mul(M);
++        let mut j = idx;
++        let mut n = 0;
++        while j > 0 && n < pwin {
++            let Segment::Sym(x) = t[j - 1] else { break };
++            h = (h ^ (x as u64 + 1)).wrapping_mul(M).rotate_left(23);
++            j -= 1;
++            n += 1;
++        }
++        (h ^ (200 + n as u64)).wrapping_mul(M)
++    }
++
++    fn plookup(&mut self, h: u64, s0: u8, t: &[Segment<'_>], idx: usize) -> Option<usize> {
++        let bucket = self.pmap.get_mut(&h)?;
++        for bi in 0..bucket.len() {
++            let ix = bucket[bi] as usize;
++            let en = &self.pentries[ix];
++            if en.s0 != s0 || en.off > idx {
++                continue;
++            }
++            let lo = idx - en.off;
++            let w = en.orig.len();
++            if lo + w > t.len() {
++                continue;
++            }
++            let ok = match en.kind {
++                0 => lo == 0 && en.exit == -1,
++                1 => lo + w == t.len() && en.exit == w as isize,
++                _ => {
++                    let x = lo.wrapping_add(en.exit as usize);
++                    x < t.len() && matches!(t[x], Segment::Repeat(_))
++                }
++            } && t[lo..lo + w].iter().zip(en.orig.iter()).all(|(&c, &o)| c == Segment::Sym(o));
++            if ok {
++                if bi > 0 {
++                    bucket.swap(0, bi);
++                }
++                return Some(ix);
++            }
++        }
++        None
++    }
++
++    fn pinsert(&mut self, h: u64, en: PlainEntry) {
++        let size = en.orig.len() + en.fin.len() + 64;
++        if self.pcells + size > MEMO_CELLS_MAX || self.pentries.len() >= u32::MAX as usize {
++            return;
++        }
++        let bucket = self.pmap.entry(h).or_default();
++        if bucket.len() >= self.pbucket {
++            // full: replace the least recently hit slot (hits move to the front)
++            self.pfull += 1;
++            *bucket.last_mut().unwrap() = self.pentries.len() as u32;
++        } else {
++            bucket.push(self.pentries.len() as u32);
++        }
++        self.pcells += size;
++        self.pentries.push(en);
++    }
++
++    /// `tp` = index of the repeater in `tape`.
++    fn lookup(&mut self, h: u64, state: State, dir: Dir, rep: &[Sym], tape: &[Segment<'_>], tp: usize) -> Option<usize> {
++        let bucket = self.map.get_mut(&h)?;
++        for bi in 0..bucket.len() {
++            let ix = bucket[bi] as usize;
++            let en = &self.entries[ix];
++            if en.state != state || en.dir != dir || *en.rep != *rep {
++                continue;
++            }
++            let e = en.wall.len();
++            let ok = match dir {
++                Dir::L => {
++                    tp + 1 + e <= tape.len()
++                        && tape[tp + 1..tp + 1 + e].iter().zip(en.wall.iter())
++                            .all(|(&c, &w)| c == Segment::Sym(w))
++                        && (!en.far || tp + 1 + e == tape.len() || matches!(tape[tp + 1 + e], Segment::Repeat(_)))
++                }
++                Dir::R => {
++                    tp >= e
++                        && tape[tp - e..tp].iter().zip(en.wall.iter())
++                            .all(|(&c, &w)| c == Segment::Sym(w))
++                        && (!en.far || tp == e || matches!(tape[tp - e - 1], Segment::Repeat(_)))
++                }
++            };
++            if ok {
++                if bi > 0 {
++                    bucket.swap(0, bi);
++                }
++                return Some(ix);
++            }
++        }
++        None
++    }
++
++    #[allow(clippy::too_many_arguments)]
++    fn insert(&mut self, h: u64, state: State, dir: Dir, rep: &[Sym], wall: &[Segment<'_>], far: bool,
++              steps: u64, tail_len: Option<usize>, out: &[Sym]) {
++        let size = rep.len() + wall.len() + out.len() + 64;
++        if self.cells + size > MEMO_CELLS_MAX || self.entries.len() >= u32::MAX as usize {
++            return;
++        }
++        let bucket = self.map.entry(h).or_default();
++        if bucket.len() >= MEMO_BUCKET_MAX {
++            return;
++        }
++        bucket.push(self.entries.len() as u32);
++        self.cells += size;
++        self.entries.push(MemoEntry {
++            state,
++            dir,
++            rep: rep.into(),
++            wall: wall.iter().map(|c| match c {
++                Segment::Sym(s) => *s,
++                Segment::Repeat(_) => unreachable!("wall cell is a repeater"),
++            }).collect(),
++            far,
++            steps,
++            tail_len,
++            out: out.into(),
++        });
++    }
++}
++
+ const TR_HALT: u8 = 0xff;
+ const TR_STATES: [State; 7] = [State::A, State::B, State::C, State::D, State::E, State::F, State::G];
+ 
+@@ -510,6 +765,8 @@ struct SymbolicTM<'a> {
+     shift_rules: Vec<ShiftRule>,
+     /// [enum speed-up] `flat_table(tm)`
+     tr: [u8; 256],
++    /// [cycalgo] shift-rule memo (None = always simulate)
++    memo: Option<&'a mut ShiftMemo>,
+ }
+ 
+ impl<'bump> SymbolicTM<'bump> {
+@@ -519,6 +776,7 @@ impl<'bump> SymbolicTM<'bump> {
+         state: State,
+         dir: Dir,
+         cycle_limit: u64,
++        memo: Option<&mut ShiftMemo>,
+         f: impl for<'a> FnOnce(SymbolicTM<'a>) -> U,
+     ) -> U {
+         let bump = Bump::new();
+@@ -538,6 +796,7 @@ impl<'bump> SymbolicTM<'bump> {
+             cycle_limit,
+             shift_rules: vec![],
+             tr: flat_table(tm),
++            memo,
+         };
+ 
+         tm.align();
+@@ -657,7 +916,7 @@ impl<'bump> SymbolicTM<'bump> {
+         }
+     }
+ 
+-    fn head_segment(&mut self) -> Segment<'_> {
++    fn head_segment(&mut self) -> Segment<'bump> {
+         match self.dir {
+             Dir::L => {
+                 if self.pos == 0 {
+@@ -705,6 +964,136 @@ impl<'bump> SymbolicTM<'bump> {
+     /// that `step` must do (Repeat segment or head at a tape end), `Err` where `step` fails,
+     /// and `Check` after a step ending in state `st`, direction `d`, at the `d` edge.
+     fn sym_run(&mut self, st: State, d: Dir, cycle_steps: &mut u64) -> SymRun {
++        if self.memo.is_none() {
++            return self.sym_run_plain(st, d, cycle_steps);
++        }
++        // [cycalgo] plain-run memo (see PlainEntry)
++        let len = self.tape.len();
++        let idx = match self.dir { Dir::L => self.pos.wrapping_sub(1), Dir::R => self.pos };
++        if idx >= len || !matches!(self.tape[idx], Segment::Sym(_)) {
++            return self.sym_run_plain(st, d, cycle_steps);
++        }
++        let s0 = self.state as u8;
++        let memo = self.memo.as_deref_mut().unwrap();
++        let h = ShiftMemo::window_hash(self.tape.as_slice(), idx, s0, memo.pwin);
++        let hit = memo.plookup(h, s0, self.tape.as_slice(), idx);
++        memo.plook += 1;
++        memo.phit += hit.is_some() as u64;
++        if let (Some(ix), false) = (hit, memo.verify) {
++            let en = &memo.pentries[ix];
++            let steps = en.steps;
++            if self.steps_taken + steps > self.cycle_limit {
++                // the simulation would stop with Err at step cycle_limit + 1 (no halt inside: see PlainEntry)
++                self.steps_taken = self.cycle_limit + 1;
++                return SymRun::Err;
++            }
++            let lo = idx - en.off;
++            let a = self.tape.as_mut_slice();
++            for (c, &x) in a[lo..lo + en.fin.len()].iter_mut().zip(en.fin.iter()) {
++                *c = Segment::Sym(x);
++            }
++            let fidx = lo.wrapping_add(en.exit as usize);
++            let e_last = en.e_last;
++            self.steps_taken += steps;
++            *cycle_steps += steps;
++            let dir = if e_last & 2 != 0 { Dir::R } else { Dir::L };
++            self.dir = dir;
++            self.pos = match dir { Dir::L => fidx.wrapping_add(1), Dir::R => fidx };
++            self.state = TR_STATES[(e_last >> 2) as usize];
++            let target = (st as u8) << 1 | (d == Dir::R) as u8;
++            let edge = match d { Dir::L => usize::MAX, Dir::R => len };
++            return if (e_last >> 1) == target && fidx == edge { SymRun::Check } else { SymRun::Slow };
++        }
++        // miss (or verify mode): simulate while recording the original cells of the visited range
++        let mut orig_l: Vec<Sym> = vec![];
++        let mut orig_r: Vec<Sym> = vec![];
++        let steps0 = self.steps_taken;
++        let (res, lo, hi) = self.sym_run_rec(st, d, cycle_steps, &mut orig_l, &mut orig_r);
++        if matches!(res, SymRun::Err) {
++            return res;
++        }
++        let a = self.tape.as_slice();
++        let fidx = match self.dir { Dir::L => self.pos.wrapping_sub(1), Dir::R => self.pos };
++        let exit = fidx.wrapping_sub(lo) as isize;
++        let kind = if fidx == usize::MAX { 0u8 } else if fidx == len { 1 } else { 2 };
++        let e_last = (self.state as u8) << 2 | ((self.dir == Dir::R) as u8) << 1;
++        let steps = self.steps_taken - steps0;
++        let fin: Vec<Sym> = a[lo..=hi].iter().map(|c| match c {
++            Segment::Sym(x) => *x,
++            Segment::Repeat(_) => unreachable!(),
++        }).collect();
++        let memo = self.memo.as_deref_mut().unwrap();
++        if let Some(ix) = hit {
++            let en = &memo.pentries[ix];
++            let mut orig = orig_l.clone();
++            orig.reverse();
++            orig.extend_from_slice(&orig_r);
++            assert!(en.steps == steps && en.off == idx - lo && *en.orig == *orig && *en.fin == *fin
++                && en.exit == exit && en.kind == kind && en.e_last == e_last, "plain memo mismatch");
++            memo.pverified += 1;
++        } else {
++            orig_l.reverse();
++            orig_l.extend_from_slice(&orig_r);
++            memo.pinsert(h, PlainEntry { s0, off: idx - lo, orig: orig_l.into(), fin: fin.into(), exit, kind, e_last, steps });
++        }
++        res
++    }
++
++    /// [cycalgo] `sym_run_plain` that also records the original symbols of the visited cells
++    /// (`orig_l` = cells left of the start, nearest first; `orig_r` = start cell and cells right of it)
++    /// and returns the visited (read) cell range [lo, hi].
++    fn sym_run_rec(&mut self, st: State, d: Dir, cycle_steps: &mut u64,
++                   orig_l: &mut Vec<Sym>, orig_r: &mut Vec<Sym>) -> (SymRun, usize, usize) {
++        let tr = self.tr;
++        let limit = self.cycle_limit;
++        let a = self.tape.as_mut_slice();
++        let len = a.len();
++        let mut idx = match self.dir { Dir::L => self.pos.wrapping_sub(1), Dir::R => self.pos };
++        let mut steps = self.steps_taken;
++        let steps0 = steps;
++        let mut e_last: u8 = (self.state as u8) << 2 | ((self.dir == Dir::R) as u8) << 1;
++        let target = (st as u8) << 1 | (d == Dir::R) as u8;
++        let edge = match d { Dir::L => usize::MAX, Dir::R => len };
++        let (mut lo, mut hi) = (idx, idx);
++        let res = loop {
++            if idx >= len {
++                break SymRun::Slow;
++            }
++            let cell = &mut a[idx];
++            let Segment::Sym(sym) = *cell else { break SymRun::Slow };
++            if idx < lo {
++                lo = idx;
++                orig_l.push(sym);
++            } else if idx > hi || orig_r.is_empty() {
++                hi = idx;
++                orig_r.push(sym);
++            }
++            let e = tr[((e_last & 0xfc) | (sym == Sym::S1) as u8) as usize];
++            if e == TR_HALT {
++                steps += 1;
++                break SymRun::Err;
++            }
++            steps += 1;
++            if steps > limit {
++                break SymRun::Err;
++            }
++            *cell = Segment::Sym(if e & 1 != 0 { Sym::S1 } else { Sym::S0 });
++            idx = idx.wrapping_add(((e & 2) as usize).wrapping_sub(1));
++            e_last = e;
++            if (e >> 1) == target && idx == edge {
++                break SymRun::Check;
++            }
++        };
++        *cycle_steps += steps - steps0 - matches!(res, SymRun::Err) as u64;
++        let dir = if e_last & 2 != 0 { Dir::R } else { Dir::L };
++        self.dir = dir;
++        self.pos = match dir { Dir::L => idx.wrapping_add(1), Dir::R => idx };
++        self.state = TR_STATES[(e_last >> 2) as usize];
++        self.steps_taken = steps;
++        (res, lo, hi)
++    }
++
++    fn sym_run_plain(&mut self, st: State, d: Dir, cycle_steps: &mut u64) -> SymRun {
+         let tr = self.tr;
+         let limit = self.cycle_limit;
+         let a = self.tape.as_mut_slice();
+@@ -775,6 +1164,34 @@ impl<'bump> SymbolicTM<'bump> {
+             }
+             Segment::Repeat(seg) => {
+                 let seg_len = seg.len();
++                // [cycalgo] memo lookup: an entry applies iff the in-slice run would be identical
++                // (see ShiftMemo); then its step count, outcome and written cells are reused.
++                let mut mh = 0u64;
++                let mut vhit = None;
++                if let Some(memo) = self.memo.as_deref_mut() {
++                    mh = ShiftMemo::hash(self.state, self.dir, seg);
++                    let tp = match self.dir { Dir::L => self.pos - 1, Dir::R => self.pos };
++                    let hit = memo.lookup(mh, self.state, self.dir, seg, self.tape.as_slice(), tp);
++                    if memo.verify {
++                        // BOUNCER7_MEMOCHECK: simulate anyway and compare below
++                        vhit = hit;
++                    } else if let Some(ix) = hit {
++                        let e = &memo.entries[ix];
++                        let steps_taken = e.steps;
++                        if self.steps_taken + steps_taken > self.cycle_limit {
++                            // the simulation would hit the budget at step cycle_limit + 1
++                            self.steps_taken = self.cycle_limit + 1;
++                            return Err(());
++                        }
++                        self.steps_taken += steps_taken;
++                        let Some(tail_len) = e.tail_len else { return Err(()) };
++                        shift_buf.clear();
++                        shift_buf.extend_from_slice(&e.out);
++                        self.apply_shift(tail_len, seg_len, shift_buf);
++                        self.shift_rules.push(ShiftRule { tail_len, steps_taken });
++                        return Ok(());
++                    }
++                }
+                 let (l, r) = self.shift_range();
+                 let mut config = self.slice_config(l, r, shift_buf);
+                 let initial_pos = config.pos;
+@@ -788,64 +1205,80 @@ impl<'bump> SymbolicTM<'bump> {
+                     self.take_step()?;
+                 }
+ 
+-                if config.state != self.state {
+-                    return Err(());
+-                }
+-
+-                let leftmost = leftmost as usize;
+-                let rightmost = rightmost as usize;
+-
+-                let tail_len = match self.dir {
+-                    Dir::L => {
+-                        if config.pos != usize::MAX {
+-                            return Err(());
++                // outcome (same tests, same order as upstream; no tape change yet):
++                // Ok(tail_len) with `out` = config.tape[out_lo..out_lo + seg_len + tail_len]
++                let outcome: Result<(usize, usize), ()> = (|| {
++                    if config.state != self.state {
++                        return Err(());
++                    }
++                    match self.dir {
++                        Dir::L => {
++                            if config.pos != usize::MAX {
++                                return Err(());
++                            }
++                            let tail_len = rightmost as usize - initial_pos;
++                            let tail = config.tape.iter().copied().take(tail_len)
++                                .map(Segment::Sym);
++                            if !self.tape.range(self.pos..self.pos + tail_len)
++                                    .copied()
++                                    .eq(tail)
++                            {
++                                return Err(());
++                            }
++                            Ok((tail_len, 0))
+                         }
+-
+-                        let tail_len = rightmost - initial_pos;
+-                        let tail = config.tape.iter().copied().take(tail_len)
+-                            .map(Segment::Sym);
+-                        if !self.tape.range(self.pos..self.pos + tail_len)
++                        Dir::R => {
++                            if config.pos != config.tape.len() {
++                                return Err(());
++                            }
++                            let tail_len = initial_pos - leftmost as usize;
++                            let tail_pos = config.tape.len() - tail_len;
++                            let tail = config.tape.iter().copied().skip(tail_pos)
++                                .map(Segment::Sym);
++                            if !self.tape.range(self.pos - tail_len..self.pos)
+                                 .copied()
+-                                .eq(tail.clone())
+-                        {
+-                            return Err(());
++                                .eq(tail)
++                            {
++                                return Err(());
++                            }
++                            Ok((tail_len, tail_pos - seg_len))
+                         }
+-
+-                        self.move_head(Dir::L);
+-                        self.tape.range_mut(self.pos..self.pos + tail_len)
+-                            .zip(tail).for_each(|(pos, sym)| *pos = sym);
+-                        let seg = &config.tape[tail_len..tail_len + seg_len];
+-                        let seg = self.bump.alloc_slice_copy(seg);
+-                        self.tape[self.pos + tail_len] = Segment::Repeat(seg);
+-                        self.align_segment_right(self.pos + tail_len);
+-                        tail_len
+                     }
+-                    Dir::R => {
+-                        if config.pos != config.tape.len() {
+-                            return Err(());
+-                        }
++                })();
++
++                if let (Some(memo), Some(ix)) = (self.memo.as_deref_mut(), vhit) {
++                    let en = &memo.entries[ix];
++                    let got = match outcome {
++                        Ok((tl, lo)) => (Some(tl), &config.tape[lo..lo + seg_len + tl]),
++                        Err(()) => (None, &config.tape[0..0]),
++                    };
++                    assert!(en.steps == steps_taken && en.tail_len == got.0 && *en.out == *got.1,
++                        "shift memo mismatch");
++                    memo.verified += 1;
++                } else if let Some(memo) = self.memo.as_deref_mut() {
++                    // visited wall cells (the slice is the repeater plus the wall of r - l - 1 cells)
++                    let w = r - l - 1;
++                    let (e, far) = match self.dir {
++                        Dir::L => ((rightmost - initial_pos as isize) as usize, config.pos == config.tape.len()),
++                        Dir::R => ((initial_pos as isize - leftmost) as usize, config.pos == usize::MAX),
++                    };
++                    let e = e.min(w);
++                    let t = self.tape.as_slice();
++                    let wall = match self.dir {
++                        Dir::L => &t[l + 1..l + 1 + e],
++                        Dir::R => &t[r - 1 - e..r - 1],
++                    };
++                    let (tail_len, out) = match outcome {
++                        Ok((tl, lo)) => (Some(tl), &config.tape[lo..lo + seg_len + tl]),
++                        Err(()) => (None, &config.tape[0..0]),
++                    };
++                    memo.insert(mh, self.state, self.dir, seg, wall, far, steps_taken, tail_len, out);
++                }
+ 
+-                        let tail_len = initial_pos - leftmost;
+-                        let tail_pos = config.tape.len() - tail_len;
+-                        let tail = config.tape.iter().copied().skip(tail_pos)
+-                            .map(Segment::Sym);
+-                        if !self.tape.range(self.pos - tail_len..self.pos)
+-                            .copied()
+-                            .eq(tail.clone())
+-                        {
+-                            return Err(());
+-                        }
+-
+-                        self.move_head(Dir::R);
+-                        self.tape.range_mut(self.pos - tail_len..self.pos)
+-                            .zip(tail).for_each(|(pos, sym)| *pos = sym);
+-                        let seg = &config.tape[tail_pos - seg_len..tail_pos];
+-                        let seg = self.bump.alloc_slice_copy(seg);
+-                        self.tape[self.pos - tail_len - 1] = Segment::Repeat(seg);
+-                        self.align_segment_left(self.pos - tail_len - 1);
+-                        tail_len
+-                    }
+-                };
++                let Ok((tail_len, out_lo)) = outcome else { return Err(()) };
++                let out = &config.tape[out_lo..out_lo + seg_len + tail_len];
++                self.apply_shift(tail_len, seg_len, out);
++                let tail_len = tail_len;
+ 
+                 self.shift_rules.push(ShiftRule {
+                     tail_len,
+@@ -857,6 +1290,33 @@ impl<'bump> SymbolicTM<'bump> {
+         Ok(())
+     }
+ 
++    /// [cycalgo] Tape update of a successful shift rule (upstream code): `out` is the final slice
++    /// content next to the exit: tail ++ new repeater (dir L) or new repeater ++ tail (dir R).
++    fn apply_shift(&mut self, tail_len: usize, seg_len: usize, out: &[Sym]) {
++        match self.dir {
++            Dir::L => {
++                let tail = out[..tail_len].iter().copied().map(Segment::Sym);
++                self.move_head(Dir::L);
++                self.tape.range_mut(self.pos..self.pos + tail_len)
++                    .zip(tail).for_each(|(pos, sym)| *pos = sym);
++                let seg = &out[tail_len..tail_len + seg_len];
++                let seg = self.bump.alloc_slice_copy(seg);
++                self.tape[self.pos + tail_len] = Segment::Repeat(seg);
++                self.align_segment_right(self.pos + tail_len);
++            }
++            Dir::R => {
++                let tail = out[seg_len..].iter().copied().map(Segment::Sym);
++                self.move_head(Dir::R);
++                self.tape.range_mut(self.pos - tail_len..self.pos)
++                    .zip(tail).for_each(|(pos, sym)| *pos = sym);
++                let seg = &out[..seg_len];
++                let seg = self.bump.alloc_slice_copy(seg);
++                self.tape[self.pos - tail_len - 1] = Segment::Repeat(seg);
++                self.align_segment_left(self.pos - tail_len - 1);
++            }
++        }
++    }
++
+     /// Find the segment of the tape that can be used during a shift rule.
+     fn shift_range(&self) -> (usize, usize) {
+         match self.dir {

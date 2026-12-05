@@ -1,0 +1,330 @@
+diff -ru a/tools/bouncers/bouncer7/src/bouncers.rs b/tools/bouncers/bouncer7/src/bouncers.rs
+--- a/tools/bouncers/bouncer7/src/bouncers.rs	2026-12-05 04:24:25.385652001 +0900
++++ b/tools/bouncers/bouncer7/src/bouncers.rs	2026-12-05 04:24:25.388912220 +0900
+@@ -150,7 +150,7 @@
+     stats.records = records.len();
+     stats.sim_steps = detector.steps_taken;
+ 
+-    let mut shift_buf = vec![];
++    let mut shift_buf = ShiftBuf::default();
+     let mut lcp_index: Option<LcpIndex> = None;
+     let mut greedy_calls = 0usize;
+ 
+@@ -251,7 +251,7 @@
+     symbolic: &[Segment<'_>],
+     progression: [&Record; 3],
+     cycle_limit: u64,
+-    shift_buf: &mut Vec<Sym>,
++    shift_buf: &mut ShiftBuf,
+     fast: bool,
+ ) -> Option<Cert> {
+     let state = progression[1].state;
+@@ -277,7 +277,8 @@
+                     SymRun::Slow => {}
+                 }
+             }
+-            if tm.step(shift_buf).is_err() {
++            let r = if fast { tm.step(shift_buf) } else { tm.step_ref(&mut shift_buf.syms) };
++            if r.is_err() {
+                 break false;
+             }
+             cycle_steps += 1;
+@@ -433,6 +434,92 @@
+     tr
+ }
+ 
++/// [cycshift] Plain cells loaded per refill of the shift-rule buffer.
++const SHIFT_LOAD: usize = 64;
++
++/// [cycshift] Append up to `SHIFT_LOAD` further plain cells behind a repeater of length `n` to the
++/// shift-rule buffer `b` (see `SymbolicTM::shift_rule`); `false` if the plain run has ended.
++#[inline]
++fn shift_load(t: &[Segment<'_>], pos: usize, mirror: bool, n: usize, b: &mut Vec<u8>) -> bool {
++    let k = b.len() - n;
++    let before = b.len();
++    if !mirror {
++        let end = t.len().min(pos + k + SHIFT_LOAD);
++        for c in &t[(pos + k).min(end)..end] {
++            match *c { Segment::Sym(s) => b.push(s as u8), Segment::Repeat(_) => break }
++        }
++    } else {
++        let lo = pos.saturating_sub(k + SHIFT_LOAD);
++        for c in t[lo..pos - k].iter().rev() {
++            match *c { Segment::Sym(s) => b.push(s as u8), Segment::Repeat(_) => break }
++        }
++    }
++    b.len() > before
++}
++
++/// [cycshift] `seg` is the plain symbol `p` (0 / 1)
++#[inline(always)]
++fn sym_is(seg: Segment<'_>, p: u8) -> bool {
++    matches!(seg, Segment::Sym(x) if x as u8 == p)
++}
++
++/// [cycshift] `x` and `y` are the same plain symbol
++#[inline(always)]
++fn same_sym(x: Segment<'_>, y: Segment<'_>) -> bool {
++    matches!((x, y), (Segment::Sym(a), Segment::Sym(b)) if a == b)
++}
++
++/// [cycshift] Scratch buffers of the shift rules (`syms`: `step_ref`, `cells`: `shift_rule`).
++#[derive(Default)]
++struct ShiftBuf {
++    syms: Vec<Sym>,
++    cells: Vec<u8>,
++    /// lazily built 8-cell macro table of the machine (`MACRO_CAP`, `E_*` encoding of the record
++    /// table): index `mirror * SHIFT_MAC_HALF + (st << 11 | window << 3 | h)`, 0 = not computed yet
++    mac: Vec<u32>,
++}
++
++const SHIFT_MAC_HALF: usize = 7 << 11;
++
++/// [cycshift] Macro entry of `tbl` (`flat_table` layout) for state `st`, 8-cell window `w`
++/// (bit i = cell i), head at cell `h`; same encoding and limits as `RecordDetect::macro_entry`.
++fn shift_macro_entry(tbl: &[u8; 256], st: u32, w0: u32, h0: u32) -> u32 {
++    let (mut st, mut w, mut h, mut n) = (st, w0, h0 as i32, 0u32);
++    loop {
++        let c = tbl[(st * 4 + ((w >> h) & 1)) as usize];
++        if c == TR_HALT {
++            return 1;
++        }
++        w = (w & !(1u32 << h)) | (((c & 1) as u32) << h);
++        h += if c & 2 != 0 { 1 } else { -1 };
++        st = (c >> 2) as u32;
++        n += 1;
++        if !(0..=7).contains(&h) {
++            let exit_r = h > 7;
++            let h_next = if exit_r { 0 } else { 7 };
++            return h_next | (st << 11) | (w << 14) | ((exit_r as u32) << 22) | (n << 23);
++        }
++        if n >= MACRO_CAP {
++            return 1;
++        }
++    }
++}
++
++/// [cycshift] byte i of `SHIFT_EXPAND[w]` = bit i of `w`
++const SHIFT_EXPAND: [u64; 256] = {
++    let mut t = [0u64; 256];
++    let mut w = 0;
++    while w < 256 {
++        let mut i = 0;
++        while i < 8 {
++            t[w] |= (((w >> i) & 1) as u64) << (8 * i);
++            i += 1;
++        }
++        w += 1;
++    }
++    t
++};
++
+ enum SymRun {
+     Slow,
+     Err,
+@@ -510,6 +597,8 @@
+     shift_rules: Vec<ShiftRule>,
+     /// [enum speed-up] `flat_table(tm)`
+     tr: [u8; 256],
++    /// [cycshift] `tr` with the directions swapped (shift rules facing R, mirrored)
++    trm: [u8; 256],
+ }
+ 
+ impl<'bump> SymbolicTM<'bump> {
+@@ -538,7 +627,12 @@
+             cycle_limit,
+             shift_rules: vec![],
+             tr: flat_table(tm),
++            trm: [TR_HALT; 256],
+         };
++        for i in 0..256 {
++            let e = tm.tr[i];
++            tm.trm[i] = if e == TR_HALT { e } else { e ^ 2 };
++        }
+ 
+         tm.align();
+ 
+@@ -758,7 +852,182 @@
+         Ok(())
+     }
+ 
+-    fn step(&mut self, shift_buf: &mut Vec<Sym>) -> Result<(), ()> {
++    /// [cycshift] `step_ref` with the shift rule (`Segment::Repeat` head segment) done by
++    /// `shift_rule` on a byte buffer.  With `BOUNCER7_CHECKENUM` set every shift rule is also run
++    /// by `step_ref` on a copy and the results (error or the whole new state) must be equal.
++    fn step(&mut self, shift_buf: &mut ShiftBuf) -> Result<(), ()> {
++        self.head_segment();
++        let Segment::Repeat(rep) = self.tape[self.tape_pos()] else { return self.step_ref(&mut shift_buf.syms) };
++        if rep.is_empty() {
++            return self.step_ref(&mut shift_buf.syms);
++        }
++        if !check_enum() {
++            return self.shift_rule(rep, shift_buf);
++        }
++        let mut r = SymbolicTM {
++            tm: self.tm,
++            bump: self.bump,
++            tape: self.tape.clone(),
++            state: self.state,
++            dir: self.dir,
++            pos: self.pos,
++            steps_taken: self.steps_taken,
++            cycle_limit: self.cycle_limit,
++            shift_rules: self.shift_rules.clone(),
++            tr: self.tr,
++            trm: self.trm,
++        };
++        let res_ref = r.step_ref(&mut shift_buf.syms);
++        let res = self.shift_rule(rep, shift_buf);
++        assert_eq!(res, res_ref, "shift rule result mismatch");
++        if res.is_ok() {
++            assert!(self.tape.as_slice() == r.tape.as_slice() && self.pos == r.pos && self.dir == r.dir
++                && self.state == r.state && self.steps_taken == r.steps_taken && self.shift_rules == r.shift_rules,
++                "shift rule state mismatch");
++        }
++        res
++    }
++
++    /// [cycshift] Shift rule at a `Segment::Repeat` head segment `rep` (non-empty); same result as
++    /// the `Segment::Repeat` branch of `step_ref` followed by its `align_segment_*`, whenever that
++    /// returns `Ok` (an `Err` ends the cycle check, so the state after an `Err` is irrelevant).
++    ///
++    /// Work is done in the facing direction normalised to `L` (for `R` the cells are mirrored and the
++    /// moves flipped via `trm`): `b[0..n]` = repeater (head on `b[n-1]`), `b[n + k]` = k-th plain cell
++    /// behind the repeater (`tape[pos + k]` for L, `tape[pos - 1 - k]` for R), loaded lazily, only as
++    /// far as the run, the tail check and the alignment scan need (`step_ref` copies the whole plain
++    /// run behind the repeater).  Leaving `b` to the left is the only exit that can succeed.
++    fn shift_rule(&mut self, rep: &'bump [Sym], sb: &mut ShiftBuf) -> Result<(), ()> {
++        let n = rep.len();
++        let mirror = self.dir == Dir::R;
++        let pos = self.pos;
++        let b = &mut sb.cells;
++        b.clear();
++        if !mirror {
++            b.extend(rep.iter().map(|&s| s as u8));
++        } else {
++            b.extend(rep.iter().rev().map(|&s| s as u8));
++        }
++        if sb.mac.is_empty() {
++            sb.mac = vec![0; 2 * SHIFT_MAC_HALF];
++        }
++        let mac = &mut sb.mac[if mirror { SHIFT_MAC_HALF } else { 0 }..][..SHIFT_MAC_HALF];
++
++        // run (`Configuration::step` + `take_step` of `step_ref`): at most `budget` steps succeed;
++        // hw = rightmost position reached, the inner loop runs while the head stays in b[0..=hw].
++        // An 8-cell macro step (aligned window inside b[0..=hw], no halt, < MACRO_CAP steps) is
++        // taken only while at least MACRO_CAP steps are left, so it never crosses the budget.
++        let tbl = if mirror { &self.trm } else { &self.tr };
++        let budget = self.cycle_limit.saturating_sub(self.steps_taken);
++        let mut left = budget;
++        let mut idx = n - 1;
++        let mut hw = idx;
++        let mut q = (self.state as u8) << 2;
++        loop {
++            let a = &mut b[..=hw];
++            let lim = hw + 1;
++            loop {
++                let blk = idx & !7;
++                if blk + 8 <= lim && left >= MACRO_CAP as u64 {
++                    let win: &mut [u8; 8] = (&mut a[blk..blk + 8]).try_into().unwrap();
++                    let w = (u64::from_le_bytes(*win).wrapping_mul(0x0102_0408_1020_4080) >> 56) as u32;
++                    let ix = ((q as usize) << 9) | (w as usize) << 3 | (idx & 7);
++                    let mut e = mac[ix];
++                    if e == 0 {
++                        e = shift_macro_entry(tbl, (q >> 2) as u32, w, (idx & 7) as u32);
++                        mac[ix] = e;
++                    }
++                    if e >= E_VALID_MIN {
++                        *win = SHIFT_EXPAND[((e >> 14) & 0xff) as usize].to_le_bytes();
++                        left -= (e >> 23) as u64;
++                        q = (((e >> 11) & 7) << 2) as u8;
++                        idx = if e & (1 << 22) != 0 { blk + 8 } else { blk.wrapping_sub(1) };
++                        if idx >= lim {
++                            break;
++                        }
++                        continue;
++                    }
++                }
++                let e = tbl[(q | a[idx]) as usize];
++                if e == TR_HALT || left == 0 {
++                    return Err(());
++                }
++                left -= 1;
++                a[idx] = e & 1;
++                idx = idx.wrapping_add(((e & 2) as usize).wrapping_sub(1));
++                q = e & 0xfc;
++                if idx >= lim {
++                    break;
++                }
++            }
++            if idx == usize::MAX {
++                break;
++            }
++            hw = idx;
++            if hw >= b.len() && !shift_load(self.tape.as_slice(), pos, mirror, n, b) {
++                // ran off the far end of the plain run
++                return Err(());
++            }
++        }
++        if q >> 2 != self.state as u8 {
++            return Err(());
++        }
++        let steps = budget - left;
++        self.steps_taken += steps;
++        let tail_len = hw + 1 - n;
++
++        // tail check, then the alignment scan (`align_segment_*` of the new repeater
++        // b[tail_len..tail_len + n]) on the tape: plain cells behind the tail continuing the period-n
++        // pattern.  The tail and the `shift` aligned-over cells all move one cell towards the facing
++        // direction (one memmove) and the repeater, rotated by `shift`, goes behind them.
++        let t = self.tape.as_mut_slice();
++        let pat = &b[tail_len..tail_len + n];
++        let m;
++        if !mirror {
++            for k in 0..tail_len {
++                if !sym_is(t[pos + k], b[k]) {
++                    return Err(());
++                }
++            }
++            let s = &t[pos + tail_len..];
++            let mut c = s.iter().zip(pat).take_while(|&(x, &p)| sym_is(*x, p)).count();
++            if c == n {
++                c += s[n..].iter().zip(s).take_while(|&(x, y)| same_sym(*x, *y)).count();
++            }
++            m = tail_len + c;
++            t.copy_within(pos..pos + m, pos - 1);
++        } else {
++            for k in 0..tail_len {
++                if !sym_is(t[pos - 1 - k], b[k]) {
++                    return Err(());
++                }
++            }
++            let s = &t[..pos - tail_len];
++            let mut c = s.iter().rev().zip(pat).take_while(|&(x, &p)| sym_is(*x, p)).count();
++            if c == n {
++                c += s[..s.len() - n].iter().rev().zip(s.iter().rev()).take_while(|&(x, y)| same_sym(*x, *y)).count();
++            }
++            m = tail_len + c;
++            t.copy_within(pos - m..pos, pos - m + 1);
++        }
++        let shift = m - tail_len;
++        let new_rep: &'bump mut [Sym] =
++            self.bump.alloc_slice_fill_iter(pat.iter().map(|&x| if x != 0 { Sym::S1 } else { Sym::S0 }));
++        new_rep.rotate_left(shift % n);
++        if !mirror {
++            self.tape[pos - 1 + m] = Segment::Repeat(new_rep);
++            self.pos = pos - 1;
++        } else {
++            new_rep.reverse();
++            self.tape[pos - m] = Segment::Repeat(new_rep);
++            self.pos = pos + 1;
++        }
++        self.shift_rules.push(ShiftRule { tail_len, steps_taken: steps });
++        Ok(())
++    }
++
++    /// Upstream `step` (reference implementation of `step`).
++    fn step_ref(&mut self, shift_buf: &mut Vec<Sym>) -> Result<(), ()> {
+         let seg = self.head_segment();
+ 
+         match seg {

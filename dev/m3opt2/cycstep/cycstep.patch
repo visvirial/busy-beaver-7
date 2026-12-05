@@ -1,0 +1,820 @@
+diff -ruN a/tools/bouncers/bouncer7/src/bouncers.rs b/tools/bouncers/bouncer7/src/bouncers.rs
+--- a/tools/bouncers/bouncer7/src/bouncers.rs	2026-12-05 00:41:06.000000000 +0900
++++ b/tools/bouncers/bouncer7/src/bouncers.rs	2026-12-05 03:44:05.984051112 +0900
+@@ -151,6 +151,7 @@
+     stats.sim_steps = detector.steps_taken;
+ 
+     let mut shift_buf = vec![];
++    let mut cyc_scratch = CycScratch::new();
+     let mut lcp_index: Option<LcpIndex> = None;
+     let mut greedy_calls = 0usize;
+ 
+@@ -215,9 +216,9 @@
+                 } else {
+                     params.cycle_limit
+                 };
+-                let res = check_cycle(tm, &symbolic, progression, limit, &mut shift_buf, true);
++                let res = check_cycle(tm, &symbolic, progression, limit, &mut shift_buf, &mut cyc_scratch, true);
+                 if check_enum() {
+-                    assert_eq!(res, check_cycle(tm, &symbolic, progression, limit, &mut shift_buf, false), "cycle check mismatch");
++                    assert_eq!(res, check_cycle(tm, &symbolic, progression, limit, &mut shift_buf, &mut cyc_scratch, false), "cycle check mismatch");
+                 }
+                 if let Some(mut cert) = res {
+                     cert.meta.period = period;
+@@ -252,8 +253,14 @@
+     progression: [&Record; 3],
+     cycle_limit: u64,
+     shift_buf: &mut Vec<Sym>,
++    cyc_scratch: &mut CycScratch,
+     fast: bool,
+ ) -> Option<Cert> {
++    if fast {
++        if let Some(res) = check_cycle_bytes(tm, symbolic, progression, cycle_limit, cyc_scratch) {
++            return res;
++        }
++    }
+     let state = progression[1].state;
+     let dir = progression[1].dir;
+     SymbolicTM::with(tm, symbolic, state, dir, cycle_limit, |mut tm| {
+@@ -937,6 +944,770 @@
+     }
+ }
+ 
++// ---------------------------------------------------------------------------------------------
++// [cycstep] Byte-tape symbolic cycle check (`check_cycle_bytes`).
++//
++// The same algorithm and the same sequence of tape operations as `SymbolicTM` + `check_cycle`
++// (which stay as the reference: used with BOUNCER7_CHECKENUM, and for splits with more than
++// BT_MAX_REPS repeaters or an empty repeater), with the tape stored as one byte per segment:
++// 0 / 1 = `Segment::Sym(S0 / S1)`, k + 2 = `Segment::Repeat(reps[k])`.
++// Repeaters never pass each other, and a shift rule or an alignment replaces a repeater by one
++// with the same length elsewhere in the adjacent plain run, so the k-th repeater of the tape is
++// always the k-th repeater of the split and its contents are updated in place in slot k (the
++// reference allocates a fresh copy in the bump arena; the old contents are never used again,
++// `initial` is a separate copy here).
++// Plain steps (`sym_run`) use 8-cell macro steps (lazy table as in `RecordDetect`, per machine)
++// in windows of 8 plain cells that lie inside the tape; a macro step is taken only while
++// steps + MACRO_CAP <= cycle_limit, and its exit is the only step of it that can end on a tape
++// edge, so limit errors, edge checks and step counts are those of the single-step loop.
++
++/// Largest number of repeaters handled by the byte tape (codes 2..=255).
++const BT_MAX_REPS: usize = 254;
++
++/// Per-machine scratch of the byte-tape cycle check.
++struct CycScratch {
++    /// macro table, index state << 11 | window << 3 | head (see `cyc_macro_entry`); 1 << 14
++    /// entries so that any index (e & E_IDX_MASK) | w << 3 is in bounds
++    mt: Box<[u32; 1 << 14]>,
++    /// shift-rule slice buffer
++    buf: Vec<u8>,
++}
++
++impl CycScratch {
++    fn new() -> Self {
++        CycScratch { mt: vec![0u32; 1 << 14].into_boxed_slice().try_into().unwrap(), buf: vec![] }
++    }
++}
++
++/// byte i of UNPACK8[w] = bit i of w
++static UNPACK8: [u64; 256] = {
++    let mut t = [0u64; 256];
++    let mut w = 0;
++    while w < 256 {
++        let mut i = 0;
++        while i < 8 {
++            t[w] |= (((w >> i) & 1) as u64) << (8 * i);
++            i += 1;
++        }
++        w += 1;
++    }
++    t
++};
++
++/// 8 plain cells (bytes 0/1) -> bit i = byte i
++#[inline(always)]
++fn pack8(x: u64) -> usize {
++    (x.wrapping_mul(0x0102_0408_1020_4080) >> 56) as usize
++}
++
++/// Macro table entry for the byte tape (same scheme as `RecordDetect::macro_entry`):
++/// 0 = not computed, 1 = invalid (halts in the window or stays more than MACRO_CAP steps),
++/// otherwise h' (0-2) | min head (3-5) | max head (6-8) | st' << 11 | w' << 14 | exitR << 22
++/// | n << 23, where min/max head are over the head positions inside the window (incl. the start).
++#[cold]
++#[inline(never)]
++fn cyc_macro_entry(tr: &[u8; 256], st0: u32, w0: u32, h0: u32) -> u32 {
++    let (mut st, mut w, mut h, mut n) = (st0, w0, h0 as i32, 0u32);
++    let (mut lo, mut hi) = (h0, h0);
++    loop {
++        let c = tr[((st << 2) | ((w >> h) & 1)) as usize];
++        if c == TR_HALT {
++            return 1;
++        }
++        w = (w & !(1u32 << h)) | (((c & 1) as u32) << h);
++        h += if c & 2 != 0 { 1 } else { -1 };
++        st = (c >> 2) as u32;
++        n += 1;
++        if !(0..=7).contains(&h) {
++            let exit_r = h > 7;
++            let h_next = if exit_r { 0 } else { 7 };
++            return h_next | (lo << 3) | (hi << 6) | (st << 11) | (w << 14) | ((exit_r as u32) << 22) | (n << 23);
++        }
++        lo = lo.min(h as u32);
++        hi = hi.max(h as u32);
++        if n >= MACRO_CAP {
++            return 1;
++        }
++    }
++}
++
++/// `&[u8]` holding only 0 / 1 as `&[Sym]`
++#[inline]
++fn as_syms(v: &[u8]) -> &[Sym] {
++    debug_assert!(v.iter().all(|&b| b < 2));
++    // SAFETY: `Sym` is `repr(u8)` with S0 = 0, S1 = 1, and all bytes are 0 or 1.
++    unsafe { &*(v as *const [u8] as *const [Sym]) }
++}
++
++/// the byte tape as `Segment`s
++fn bt_segments<'s>(t: &'s [u8], reps: &'s [Vec<u8>]) -> impl DoubleEndedIterator<Item = Segment<'s>> + 's {
++    t.iter().map(move |&b| match b {
++        0 => Segment::Sym(Sym::S0),
++        1 => Segment::Sym(Sym::S1),
++        c => Segment::Repeat(as_syms(&reps[(c - 2) as usize])),
++    })
++}
++
++const HI7: u64 = 0xfefe_fefe_fefe_fefe;
++
++#[inline(always)]
++fn ld8(v: &[u8], i: usize) -> u64 {
++    u64::from_le_bytes(v[i..i + 8].try_into().unwrap())
++}
++
++/// number of plain cells (bytes < 2) in t[from..] before the first repeater
++#[inline]
++fn bt_plain_fwd(t: &[u8], from: usize) -> usize {
++    let mut k = from;
++    while k + 8 <= t.len() {
++        let x = ld8(t, k) & HI7;
++        if x != 0 {
++            return k - from + (x.trailing_zeros() / 8) as usize;
++        }
++        k += 8;
++    }
++    while k < t.len() && t[k] < 2 {
++        k += 1;
++    }
++    k - from
++}
++
++/// number of plain cells (bytes < 2) in t[..to] after the last repeater
++#[inline]
++fn bt_plain_bwd(t: &[u8], to: usize) -> usize {
++    let mut k = to;
++    while k >= 8 {
++        let x = ld8(t, k - 8) & HI7;
++        if x != 0 {
++            return to - k + (x.leading_zeros() / 8) as usize;
++        }
++        k -= 8;
++    }
++    while k > 0 && t[k - 1] < 2 {
++        k -= 1;
++    }
++    to - k
++}
++
++/// ext[k] = seg[k % n] for k < n + 8
++#[inline]
++fn bt_ext(seg: &[u8], ext: &mut Vec<u8>) {
++    ext.clear();
++    let n = seg.len();
++    while ext.len() < n + 8 {
++        let m = (n + 8 - ext.len()).min(n);
++        ext.extend_from_slice(&seg[..m]);
++    }
++}
++
++/// `SymbolicTM::align_segment_left` on the byte tape (repeater code at `i`)
++fn bt_align_left(t: &mut [u8], reps: &mut [Vec<u8>], ext: &mut Vec<u8>, i: usize) {
++    let c = t[i];
++    let seg = &mut reps[(c - 2) as usize];
++    let n = seg.len();
++    // cnt = number of c < i with t[i - 1 - c] == seg[(n - 1 - c) mod n] (prefix), 8 cells at a time:
++    // t[i - cnt - 8 .. i - cnt] against ext[s .. s + 8], s = (n - 8 - cnt) mod n
++    let mut cnt = 0;
++    let mut done = false;
++    if i >= 8 {
++        bt_ext(seg, ext);
++        let step8 = 8 % n;
++        let mut s = (n - step8) % n;
++        while cnt + 8 <= i {
++            let d = ld8(t, i - cnt - 8) ^ ld8(ext, s);
++            if d != 0 {
++                cnt += (d.leading_zeros() / 8) as usize;
++                done = true;
++                break;
++            }
++            cnt += 8;
++            if s < step8 { s += n; }
++            s -= step8;
++        }
++    }
++    if !done {
++        let mut j = n - cnt % n;
++        while cnt < i {
++            if j == 0 { j = n; }
++            j -= 1;
++            if t[i - 1 - cnt] != seg[j] { break; }
++            cnt += 1;
++        }
++    }
++    if cnt == 0 {
++        return;
++    }
++    t.copy_within(i - cnt..i, i - cnt + 1);
++    t[i - cnt] = c;
++    seg.rotate_right(cnt % n);
++}
++
++/// `SymbolicTM::align_segment_right` on the byte tape (repeater code at `i`)
++fn bt_align_right(t: &mut [u8], reps: &mut [Vec<u8>], ext: &mut Vec<u8>, i: usize) {
++    let c = t[i];
++    let seg = &mut reps[(c - 2) as usize];
++    let n = seg.len();
++    // cnt = number of c with t[i + 1 + c] == seg[c mod n] (prefix), 8 cells at a time
++    let mut cnt = 0;
++    let mut done = false;
++    if i + 9 <= t.len() {
++        bt_ext(seg, ext);
++        let step8 = 8 % n;
++        let mut ph = 0;
++        while i + 1 + cnt + 8 <= t.len() {
++            let d = ld8(t, i + 1 + cnt) ^ ld8(ext, ph);
++            if d != 0 {
++                cnt += (d.trailing_zeros() / 8) as usize;
++                done = true;
++                break;
++            }
++            cnt += 8;
++            ph += step8;
++            if ph >= n { ph -= n; }
++        }
++    }
++    if !done {
++        let mut j = cnt % n;
++        while i + 1 + cnt < t.len() {
++            if t[i + 1 + cnt] != seg[j] { break; }
++            j += 1;
++            if j == n { j = 0; }
++            cnt += 1;
++        }
++    }
++    if cnt == 0 {
++        return;
++    }
++    t.copy_within(i + 1..i + 1 + cnt, i);
++    t[i + cnt] = c;
++    seg.rotate_left(cnt % n);
++}
++
++/// `is_special_case_right(tape, stencil)` (both read front to back) on byte tapes
++fn bt_special_right(t: &[u8], reps: &[Vec<u8>], s: &[u8], sreps: &[Vec<u8>]) -> bool {
++    let (mut ti, mut si) = (0, 0);
++    while ti < t.len() {
++        // equal plain cells, 8 at a time
++        while ti + 8 <= t.len() && si + 8 <= s.len() {
++            let (x, y) = (ld8(t, ti), ld8(s, si));
++            let m = (x ^ y) | ((x | y) & HI7);
++            if m != 0 {
++                let k = (m.trailing_zeros() / 8) as usize;
++                ti += k;
++                si += k;
++                break;
++            }
++            ti += 8;
++            si += 8;
++        }
++        if ti >= t.len() {
++            break;
++        }
++        let x = t[ti];
++        let Some(&y) = s.get(si) else { return false };
++        if x >= 2 {
++            if y < 2 || reps[(x - 2) as usize] != sreps[(y - 2) as usize] {
++                return false;
++            }
++            ti += 1;
++            si += 1;
++        } else if y < 2 {
++            if x != y {
++                return false;
++            }
++            ti += 1;
++            si += 1;
++        } else {
++            // stencil repeater: the tape continues with a copy of it (stencil not advanced)
++            for &v in &sreps[(y - 2) as usize] {
++                if t.get(ti) != Some(&v) {
++                    return false;
++                }
++                ti += 1;
++            }
++        }
++    }
++    si == s.len()
++}
++
++/// `is_special_case_left(tape, stencil)` (both read back to front) on byte tapes
++fn bt_special_left(t: &[u8], reps: &[Vec<u8>], s: &[u8], sreps: &[Vec<u8>]) -> bool {
++    let (mut ti, mut si) = (t.len(), s.len());
++    while ti > 0 {
++        while ti >= 8 && si >= 8 {
++            let (x, y) = (ld8(t, ti - 8), ld8(s, si - 8));
++            let m = (x ^ y) | ((x | y) & HI7);
++            if m != 0 {
++                let k = (m.leading_zeros() / 8) as usize;
++                ti -= k;
++                si -= k;
++                break;
++            }
++            ti -= 8;
++            si -= 8;
++        }
++        if ti == 0 {
++            break;
++        }
++        let x = t[ti - 1];
++        if si == 0 {
++            return false;
++        }
++        let y = s[si - 1];
++        if x >= 2 {
++            if y < 2 || reps[(x - 2) as usize] != sreps[(y - 2) as usize] {
++                return false;
++            }
++            ti -= 1;
++            si -= 1;
++        } else if y < 2 {
++            if x != y {
++                return false;
++            }
++            ti -= 1;
++            si -= 1;
++        } else {
++            for &v in sreps[(y - 2) as usize].iter().rev() {
++                if ti == 0 || t[ti - 1] != v {
++                    return false;
++                }
++                ti -= 1;
++            }
++        }
++    }
++    si == 0
++}
++
++/// Run the TM on the plain slice `buf` from `start` (`Configuration::step` loop of the shift
++/// rule) with at most `budget` steps. Returns Err if a step beyond the budget would be taken,
++/// else (steps, state, final pos (wrapping), extreme in-range head position: the max if `HI`,
++/// else the min; the start counts). Macro steps while steps + MACRO_CAP <= budget.
++#[inline]
++fn bt_run_slice<const HI: bool>(tr: &[u8; 256], mt: &mut [u32; 1 << 14], buf: &mut [u8], st: u8, start: usize,
++    budget: u64) -> Result<(u64, u8, usize, usize), ()>
++{
++    let len = buf.len();
++    let (mut pos, mut st, mut m) = (start, st, 0u64);
++    let mut ext = start;
++    let fast_lim = budget.checked_sub(MACRO_CAP as u64).map_or(0, |x| x + 1);
++    'run: loop {
++        if m < fast_lim {
++            let (ch, _) = buf.as_chunks_mut::<8>();
++            let nwin = ch.len();
++            let mut b = pos >> 3;
++            if b < nwin {
++                let mut xi = (st as u32) << 11 | (pos & 7) as u32;
++                let m0 = m;
++                loop {
++                    let x = u64::from_le_bytes(ch[b]);
++                    let i = ((xi & E_IDX_MASK) | (pack8(x) as u32) << 3) as usize;
++                    let mut e = mt[i];
++                    if e < E_VALID_MIN {
++                        if e != 0 {
++                            break;
++                        }
++                        e = cyc_macro_entry(tr, (xi >> 11) & 7, pack8(x) as u32, xi & 7);
++                        mt[i] = e;
++                        if e < E_VALID_MIN {
++                            break;
++                        }
++                    }
++                    ch[b] = UNPACK8[((e >> 14) & 0xff) as usize].to_le_bytes();
++                    m += (e >> 23) as u64;
++                    if HI {
++                        ext = ext.max(8 * b + ((e >> 6) & 7) as usize);
++                    } else {
++                        ext = ext.min(8 * b + ((e >> 3) & 7) as usize);
++                    }
++                    xi = e;
++                    b = if e & (1 << 22) != 0 { b + 1 } else { b.wrapping_sub(1) };
++                    if m >= fast_lim || b >= nwin {
++                        break;
++                    }
++                }
++                if m != m0 {
++                    pos = (b << 3).wrapping_add((xi & 7) as usize);
++                    st = ((xi >> 11) & 7) as u8;
++                    if pos < len {
++                        ext = if HI { ext.max(pos) } else { ext.min(pos) };
++                    }
++                }
++            }
++        }
++        let wb = pos | 7;
++        loop {
++            if pos >= len {
++                break 'run;
++            }
++            let e = tr[((st << 2) | buf[pos]) as usize];
++            if e == TR_HALT {
++                break 'run;
++            }
++            if m == budget {
++                return Err(());
++            }
++            m += 1;
++            buf[pos] = e & 1;
++            pos = pos.wrapping_add(((e & 2) as usize).wrapping_sub(1));
++            st = e >> 2;
++            if pos < len {
++                ext = if HI { ext.max(pos) } else { ext.min(pos) };
++            }
++            if pos | 7 != wb {
++                break;
++            }
++        }
++    }
++    Ok((m, st, pos, ext))
++}
++
++struct ByteSymTM {
++    /// byte tape (0/1 plain symbol, k + 2 = repeater k)
++    t: Tape<u8>,
++    /// repeater contents (bytes 0/1), slot k = k-th repeater of the tape
++    reps: Vec<Vec<u8>>,
++    state: State,
++    dir: Dir,
++    pos: usize,
++    steps_taken: u64,
++    cycle_limit: u64,
++    shift_rules: Vec<ShiftRule>,
++    tr: [u8; 256],
++    /// scratch for the alignment scans
++    ext: Vec<u8>,
++}
++
++impl ByteSymTM {
++    /// None if the split has more than BT_MAX_REPS repeaters or an empty one.
++    fn new(tm: &TM, tape: &[Segment<'_>], state: State, dir: Dir, cycle_limit: u64) -> Option<Self> {
++        let mut reps: Vec<Vec<u8>> = vec![];
++        let mut t = Vec::with_capacity(tape.len());
++        for seg in tape {
++            match *seg {
++                Segment::Sym(s) => t.push(s as u8),
++                Segment::Repeat(r) => {
++                    if r.is_empty() || reps.len() >= BT_MAX_REPS {
++                        return None;
++                    }
++                    t.push(reps.len() as u8 + 2);
++                    reps.push(r.iter().map(|&s| s as u8).collect());
++                }
++            }
++        }
++        let pos = match dir {
++            Dir::L => 0,
++            Dir::R => t.len(),
++        };
++        let mut b = ByteSymTM {
++            t: Tape { buf: t, off: 0 },
++            reps,
++            state,
++            dir,
++            pos,
++            steps_taken: 0,
++            cycle_limit,
++            shift_rules: vec![],
++            tr: flat_table(tm),
++            ext: vec![],
++        };
++        b.align();
++        Some(b)
++    }
++
++    fn align(&mut self) {
++        for i in 0..self.pos {
++            if self.t[i] >= 2 {
++                bt_align_left(self.t.as_mut_slice(), &mut self.reps, &mut self.ext, i);
++            }
++        }
++        for i in (self.pos..self.t.len()).rev() {
++            if self.t[i] >= 2 {
++                bt_align_right(self.t.as_mut_slice(), &mut self.reps, &mut self.ext, i);
++            }
++        }
++    }
++
++    fn is_special_case_of(&self, init_t: &[u8], init_reps: &[Vec<u8>]) -> bool {
++        let r = match self.dir {
++            Dir::L => bt_special_right(self.t.as_slice(), &self.reps, init_t, init_reps),
++            Dir::R => bt_special_left(self.t.as_slice(), &self.reps, init_t, init_reps),
++        };
++        if check_enum() {
++            let tape = bt_segments(self.t.as_slice(), &self.reps);
++            let stencil = bt_segments(init_t, init_reps);
++            let r0 = match self.dir {
++                Dir::L => is_special_case_right(tape, stencil),
++                Dir::R => is_special_case_left(tape, stencil),
++            };
++            assert_eq!(r, r0, "bt_special mismatch");
++        }
++        r
++    }
++
++    fn is_on_edge(&self, dir: Dir) -> bool {
++        if dir != self.dir {
++            return false;
++        }
++        match dir {
++            Dir::L => self.pos == 0,
++            Dir::R => self.pos == self.t.len(),
++        }
++    }
++
++    /// `SymbolicTM::sym_run` with 8-cell macro steps.
++    fn sym_run(&mut self, st: State, d: Dir, cycle_steps: &mut u64, mt: &mut [u32; 1 << 14]) -> SymRun {
++        let tr = &self.tr;
++        let limit = self.cycle_limit;
++        let a = self.t.as_mut_slice();
++        let len = a.len();
++        let mut idx = match self.dir { Dir::L => self.pos.wrapping_sub(1), Dir::R => self.pos };
++        let mut steps = self.steps_taken;
++        let steps0 = steps;
++        let mut e_last: u8 = (self.state as u8) << 2 | ((self.dir == Dir::R) as u8) << 1;
++        let target = (st as u8) << 1 | (d == Dir::R) as u8;
++        let edge = match d { Dir::L => usize::MAX, Dir::R => len };
++        // macro steps only while steps < fast_lim, i.e. steps + MACRO_CAP <= limit
++        let fast_lim = limit.checked_sub(MACRO_CAP as u64).map_or(0, |x| x + 1);
++        let res = 'run: loop {
++            // macro steps over windows [8b, 8b + 8) inside the tape holding plain cells only; the
++            // exit of a macro step is its only step that can end on a tape edge (outside the tape)
++            if steps < fast_lim {
++                let (ch, _) = a.as_chunks_mut::<8>();
++                let nwin = ch.len();
++                let mut b = idx >> 3;
++                if b < nwin {
++                    let mut xi = ((e_last >> 2) as u32) << 11 | (idx & 7) as u32;
++                    let s0 = steps;
++                    loop {
++                        let x = u64::from_le_bytes(ch[b]);
++                        if x & HI7 != 0 {
++                            break;
++                        }
++                        let i = ((xi & E_IDX_MASK) | (pack8(x) as u32) << 3) as usize;
++                        let mut e = mt[i];
++                        if e < E_VALID_MIN {
++                            if e != 0 {
++                                break;
++                            }
++                            e = cyc_macro_entry(tr, (xi >> 11) & 7, pack8(x) as u32, xi & 7);
++                            mt[i] = e;
++                            if e < E_VALID_MIN {
++                                break;
++                            }
++                        }
++                        ch[b] = UNPACK8[((e >> 14) & 0xff) as usize].to_le_bytes();
++                        steps += (e >> 23) as u64;
++                        xi = e;
++                        b = if e & (1 << 22) != 0 { b + 1 } else { b.wrapping_sub(1) };
++                        if steps >= fast_lim || b >= nwin {
++                            break;
++                        }
++                    }
++                    if steps != s0 {
++                        idx = (b << 3).wrapping_add((xi & 7) as usize);
++                        e_last = (((xi >> 11) & 7) as u8) << 2 | (((xi >> 22) & 1) as u8) << 1;
++                        if (e_last >> 1) == target && idx == edge {
++                            break 'run SymRun::Check;
++                        }
++                    }
++                }
++            }
++            // single steps (exactly `SymbolicTM::sym_run`) until the head leaves this window
++            let wb = idx | 7;
++            loop {
++                if idx >= len {
++                    break 'run SymRun::Slow;
++                }
++                let cell = &mut a[idx];
++                if *cell >= 2 {
++                    break 'run SymRun::Slow;
++                }
++                let e = tr[((e_last & 0xfc) | *cell) as usize];
++                if e == TR_HALT {
++                    steps += 1;
++                    break 'run SymRun::Err;
++                }
++                steps += 1;
++                if steps > limit {
++                    break 'run SymRun::Err;
++                }
++                *cell = e & 1;
++                idx = idx.wrapping_add(((e & 2) as usize).wrapping_sub(1));
++                e_last = e;
++                if (e >> 1) == target && idx == edge {
++                    break 'run SymRun::Check;
++                }
++                if idx | 7 != wb {
++                    break;
++                }
++            }
++        };
++        *cycle_steps += steps - steps0 - matches!(res, SymRun::Err) as u64;
++        let dir = if e_last & 2 != 0 { Dir::R } else { Dir::L };
++        self.dir = dir;
++        self.pos = match dir { Dir::L => idx.wrapping_add(1), Dir::R => idx };
++        self.state = TR_STATES[(e_last >> 2) as usize];
++        self.steps_taken = steps;
++        res
++    }
++
++    /// `SymbolicTM::step`
++    fn step(&mut self, buf: &mut Vec<u8>, mt: &mut [u32; 1 << 14]) -> Result<(), ()> {
++        // head_segment
++        let p = match self.dir {
++            Dir::L => {
++                if self.pos == 0 {
++                    self.t.push_front(0);
++                    self.pos = 1;
++                }
++                self.pos - 1
++            }
++            Dir::R => {
++                if self.pos == self.t.len() {
++                    self.t.push_back(0);
++                }
++                self.pos
++            }
++        };
++        let c = self.t[p];
++        if c < 2 {
++            // take_step
++            self.steps_taken += 1;
++            if self.steps_taken > self.cycle_limit {
++                return Err(());
++            }
++            let e = self.tr[((self.state as u8) << 2 | c) as usize];
++            if e == TR_HALT {
++                return Err(());
++            }
++            self.t[p] = e & 1;
++            let dir = if e & 2 != 0 { Dir::R } else { Dir::L };
++            if dir != self.dir {
++                self.dir = dir;
++            } else {
++                match dir {
++                    Dir::L => self.pos -= 1,
++                    Dir::R => self.pos += 1,
++                }
++            }
++            self.state = TR_STATES[(e >> 2) as usize];
++            return Ok(());
++        }
++        // shift rule
++        let k = (c - 2) as usize;
++        let n = self.reps[k].len();
++        let budget = self.cycle_limit - self.steps_taken;
++        let st0 = self.state as u8;
++        let t = self.t.as_mut_slice();
++        match self.dir {
++            Dir::L => {
++                let tail = bt_plain_fwd(t, p + 1);
++                buf.clear();
++                buf.extend_from_slice(&self.reps[k]);
++                buf.extend_from_slice(&t[p + 1..p + 1 + tail]);
++                let start = n - 1;
++                let (m, st, cpos, hi) = bt_run_slice::<true>(&self.tr, mt, buf, st0, start, budget)?;
++                if st != st0 || cpos != usize::MAX {
++                    return Err(());
++                }
++                let tail_len = hi - start;
++                if t[p + 1..p + 1 + tail_len] != buf[..tail_len] {
++                    return Err(());
++                }
++                self.steps_taken += m;
++                self.pos = p;
++                t[p..p + tail_len].copy_from_slice(&buf[..tail_len]);
++                self.reps[k].copy_from_slice(&buf[tail_len..tail_len + n]);
++                t[p + tail_len] = c;
++                bt_align_right(t, &mut self.reps, &mut self.ext, p + tail_len);
++                self.shift_rules.push(ShiftRule { tail_len, steps_taken: m });
++            }
++            Dir::R => {
++                let tail = bt_plain_bwd(t, p);
++                buf.clear();
++                buf.extend_from_slice(&t[p - tail..p]);
++                buf.extend_from_slice(&self.reps[k]);
++                let start = tail;
++                let (m, st, cpos, lo) = bt_run_slice::<false>(&self.tr, mt, buf, st0, start, budget)?;
++                if st != st0 || cpos != buf.len() {
++                    return Err(());
++                }
++                let tail_len = start - lo;
++                let tail_pos = buf.len() - tail_len;
++                if t[p - tail_len..p] != buf[tail_pos..] {
++                    return Err(());
++                }
++                self.steps_taken += m;
++                self.pos = p + 1;
++                t[p + 1 - tail_len..p + 1].copy_from_slice(&buf[tail_pos..]);
++                self.reps[k].copy_from_slice(&buf[tail_pos - n..tail_pos]);
++                t[p - tail_len] = c;
++                bt_align_left(t, &mut self.reps, &mut self.ext, p - tail_len);
++                self.shift_rules.push(ShiftRule { tail_len, steps_taken: m });
++            }
++        }
++        Ok(())
++    }
++}
++
++/// [cycstep] `check_cycle` on the byte tape; None if the split is not supported (see `ByteSymTM::new`).
++fn check_cycle_bytes(
++    tm: &TM,
++    symbolic: &[Segment<'_>],
++    progression: [&Record; 3],
++    cycle_limit: u64,
++    sc: &mut CycScratch,
++) -> Option<Option<Cert>> {
++    let state = progression[1].state;
++    let dir = progression[1].dir;
++    let mut b = ByteSymTM::new(tm, symbolic, state, dir, cycle_limit)?;
++    let init_t = b.t.as_slice().to_vec();
++    let init_reps = b.reps.clone();
++    let mut cycle_steps = 0;
++    let found = loop {
++        match b.sym_run(state, dir, &mut cycle_steps, &mut sc.mt) {
++            SymRun::Err => break false,
++            SymRun::Check => {
++                if b.is_special_case_of(&init_t, &init_reps) {
++                    break true;
++                }
++                continue;
++            }
++            SymRun::Slow => {}
++        }
++        if b.step(&mut sc.buf, &mut sc.mt).is_err() {
++            break false;
++        }
++        cycle_steps += 1;
++        if b.state == state && b.is_on_edge(dir) && b.is_special_case_of(&init_t, &init_reps) {
++            break true;
++        }
++    };
++    if !found {
++        return Some(None);
++    }
++    let initial = bt_segments(&init_t, &init_reps);
++    let tape_split = match dir {
++        Dir::L => describe_split(initial),
++        Dir::R => describe_split(initial.rev()),
++    };
++    Some(Some(Cert {
++        run_steps: progression[1].steps_taken,
++        dir,
++        cycle_steps,
++        tape_split,
++        meta: CertMeta {
++            state: Some(state),
++            period: 0,
++            triple_offset: 0,
++            split_algo: "",
++            cycle_base_steps: b.steps_taken,
++            tape_len: progression[1].len,
++        },
++        shift_rules: b.shift_rules,
++    }))
++}
++
+ /// Given a list of tape records achieved by the Turing machine, find sequences
+ /// that match the heuristic that:
+ ///  - the tape lengths are in an arithmetic progression
+diff -ruN a/tools/bouncers/bouncer7/src/turing.rs b/tools/bouncers/bouncer7/src/turing.rs
+--- a/tools/bouncers/bouncer7/src/turing.rs	2026-12-05 00:41:06.000000000 +0900
++++ b/tools/bouncers/bouncer7/src/turing.rs	2026-12-05 03:44:05.985672312 +0900
+@@ -23,6 +23,7 @@
+ }
+ 
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Enum)]
++#[repr(u8)] // [cycstep] S0 = 0, S1 = 1 as bytes (bouncers.rs byte tape)
+ pub enum Sym {
+     S0,
+     S1,

@@ -1,0 +1,35 @@
+version: "2.0"
+services:
+  m3:
+    image: ubuntu:24.04
+    command: ["bash", "-c"]
+    args:
+      - 'apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q openssh-server rsync procps util-linux ca-certificates curl >/dev/null && mkdir -p /root/.ssh /run/sshd && echo "$PUBKEY" > /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys && exec /usr/sbin/sshd -D -e -o PermitRootLogin=prohibit-password -o PasswordAuthentication=no'
+    env:
+      - "PUBKEY=ssh-ed25519 PUBLIC_KEY bb7-akash"
+    expose:
+      - port: 22
+        as: 22
+        to:
+          - global: true
+profiles:
+  compute:
+    m3:
+      resources:
+        cpu:
+          units: @CPU@
+        memory:
+          size: @MEM@Gi
+        storage:
+          size: @DISK@Gi
+  placement:
+    dcloud:
+      pricing:
+        m3:
+          denom: uact
+          amount: @MAXPRICE@
+deployment:
+  m3:
+    dcloud:
+      profile: m3
+      count: 1

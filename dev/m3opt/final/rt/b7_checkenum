@@ -1,0 +1,2 @@
+#!/bin/sh
+BOUNCER7_CHECKENUM=1 exec $WORK/m3opt/final/bin/bouncer7 "$@"

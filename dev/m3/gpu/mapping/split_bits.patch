@@ -1,0 +1,117 @@
+--- ../../bouncer/port/bouncer7/src/bouncers.rs	2026-12-01 00:57:33.020205393 +0900
++++ clean/src/bouncers.rs	2026-12-01 18:29:09.316107064 +0900
+@@ -899,8 +899,90 @@
+     Some(result)
+ }
+ 
++#[inline(never)]
++fn pack_bits(tape: &[Sym], bits: &mut [u64]) {
++    let mut i = 0;
++    while i < tape.len() {
++        if let Sym::S1 = tape[i] { bits[i >> 6] |= 1u64 << (i & 63); }
++        i += 1;
++    }
++}
++
++#[inline(always)]
++fn get64(b: &[u64], pos: usize) -> u64 {
++    let w = pos >> 6; let sh = pos & 63;
++    let lo = if w < b.len() { b[w] } else { 0 };
++    if sh == 0 { return lo; }
++    let hi = if w + 1 < b.len() { b[w + 1] } else { 0 };
++    (lo >> sh) | (hi << (64 - sh))
++}
++
++/// length of the common prefix of a[i..] and c[j..], capped at `cap` (cap must not exceed either remaining length)
++#[inline(never)]
++fn lcp2(a: &[u64], i: usize, c: &[u64], j: usize, cap: usize) -> usize {
++    let mut p = 0;
++    while p < cap {
++        let x = get64(a, i + p) ^ get64(c, j + p);
++        if x != 0 { let q = p + x.trailing_zeros() as usize; return if q < cap { q } else { cap }; }
++        p += 64;
++    }
++    cap
++}
++
++#[inline(never)]
++fn lcp3(a: &[u64], i: usize, b: &[u64], j: usize, c: &[u64], k: usize, cap: usize) -> usize {
++    let mut p = 0;
++    while p < cap {
++        let y = get64(b, j + p);
++        let x = (get64(a, i + p) ^ y) | (y ^ get64(c, k + p));
++        if x != 0 { let q = p + x.trailing_zeros() as usize; return if q < cap { q } else { cap }; }
++        p += 64;
++    }
++    cap
++}
++
++/// Exact bit-parallel re-implementation of the greedy `split_tapes` (same result, Some or None).
++fn split_tapes_bits(records: [&Record; 3]) -> Option<Vec<Segment<'_>>> {
++    let s0 = &records[0].tape; let s1 = &records[1].tape; let s2 = &records[2].tape;
++    let (b0, b1, b2) = (&records[0].bits, &records[1].bits, &records[2].bits);
++    let (l0, l1, l2) = (s0.len(), s1.len(), s2.len());
++    let mut ops: Vec<(bool, usize, usize)> = vec![];
++    let (mut i0, mut i1, mut i2) = (0usize, 0usize, 0usize);
++    loop {
++        if i0 == l0 && i1 == l1 {
++            let mut result = vec![];
++            for &(rep, a, n) in &ops {
++                if rep { result.push(Segment::Repeat(&s1[a..a + n])); }
++                else { for x in a..a + n { result.push(Segment::Sym(s0[x])); } }
++            }
++            return Some(result);
++        }
++        let cap = (l0 - i0).min(l1 - i1).min(l2 - i2);
++        let m = lcp3(b0, i0, b1, i1, b2, i2, cap);
++        if m > 0 {
++            ops.push((false, i0, m));
++            i0 += m; i1 += m; i2 += m;
++            continue;
++        }
++        let rem0 = l0 - i0; let rem1 = l1 - i1;
++        let cap2 = rem1.wrapping_sub(rem0).min(l1 - i1).min(l2 - i2);
++        let lm = lcp2(b1, i1, b2, i2, cap2);
++        let mut found = 0;
++        for k in (1..=lm).rev() {
++            if i2 + 2 * k > l2 { let _ = &s2[i2 + k..i2 + 2 * k]; }
++            if lcp2(b2, i2, b2, i2 + k, k) >= k { found = k; break; }
++        }
++        if found == 0 { return None; }
++        ops.push((true, i1, found));
++        i1 += found; i2 += 2 * found;
++    }
++}
++
+ /// Find a symbolic tape matching a sequence of 3 records meeting the heuristic.
+ fn split_tapes(records: [&Record; 3]) -> Option<Vec<Segment<'_>>> {
++    // [split speed-up] exact bit-parallel version; BOUNCER7_SLOWSPLIT=1 selects the original code below.
++    static SLOW: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    if !*SLOW.get_or_init(|| std::env::var_os("BOUNCER7_SLOWSPLIT").is_some()) { return split_tapes_bits(records); }
+     let s0 = &records[0].tape;
+     let s1 = &records[1].tape;
+     let s2 = &records[2].tape;
+@@ -966,6 +1048,8 @@
+     steps_taken: u64,
+     state: State,
+     tape: Vec<Sym>,
++    /// [split speed-up] the same tape bit-packed (cell i = bit i; padded with zero words)
++    bits: Vec<u64>,
+ }
+ 
+ impl<'a> RecordDetect<'a> {
+@@ -981,9 +1065,13 @@
+     }
+ 
+     fn make_record(&mut self, dir: Dir) -> Record {
++        let tape: Vec<Sym> = self.conf.tape[self.record_left..=self.record_right].to_vec();
++        let mut bits = vec![0u64; tape.len() / 64 + 2];
++        pack_bits(&tape, &mut bits);
+         Record {
+             dir,
+-            tape: self.conf.tape[self.record_left..=self.record_right].to_vec(),
++            bits,
++            tape,
+             steps_taken: self.steps_taken,
+             state: self.conf.state,
+         }

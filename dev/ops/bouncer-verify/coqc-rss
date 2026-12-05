@@ -1,0 +1,3 @@
+#!/bin/bash
+# coqc wrapper: appends "peak_rss_kb wall_s exit last_arg" for every call to $RSSLOG
+exec /usr/bin/time -a -o "$RSSLOG" -f "%M %e %x ${*: -1}" "${REAL_COQC:-coqc}" "$@"

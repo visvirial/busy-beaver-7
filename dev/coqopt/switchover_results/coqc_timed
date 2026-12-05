@@ -1,0 +1,4 @@
+#!/bin/bash
+# coqc wrapper: records wall time and max RSS of every compile of a proof file
+case " $* " in *" -o "*) exec /usr/bin/time -a -o $WORK/bitpack_sw_host_c/rss.tsv -f "%e	%M	${@: -1}" $HOME/.opam/bb/bin/coqc "$@" ;; esac
+exec $HOME/.opam/bb/bin/coqc "$@"
