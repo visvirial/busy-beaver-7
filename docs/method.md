@@ -146,7 +146,8 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
   `certs/ctl/files.tsv` pins the sha256 of every rendered file. Every lemma was compiled in the CTL run on the compute
   hosts (files of 40 lemmas for the first pass, 10 for the retries; the same lemma statement, proof by busycoq's
   `solve_cert` tactic, which expands to the same proof term) and again in the repository layout with
-  `scripts/build.sh` before the commit (<TODO: state when done>).
+  `scripts/build.sh` before the commit (all 624 files, 44,422 lemmas: no failure, every log accepted by
+  `scripts/check_log.py`).
 
 ## 3. Verification chain
 

@@ -43,7 +43,8 @@ bouncer machine has a TC/CYCLER certificate or is listed as a halter (`scripts/c
 
 <!-- STATUS:BEGIN -->
 Run state: every `TC` and `CYCLER` machine of the final scan result has a bitpack proof here (**finished**); every
-machine decided by stage 1 or stage 2 of the bouncer run has a bouncer proof here (both stages **finished**).
+machine decided by stage 1 or stage 2 of the bouncer run has a bouncer proof here (both stages **finished**); every
+machine decided by stage A of the CTL run has a CTL proof here (**finished**).
 
 | | count |
 |---|---|
@@ -52,10 +53,12 @@ machine decided by stage 1 or stage 2 of the bouncer run has a bouncer proof her
 | cyclers proven (`CYCLER`) | 292 |
 | bouncers proven (stage 1 of the bouncer run, `certs/bouncers/sNNNN.certs.gz`) | 351,200 |
 | bouncers proven (stage 2 of the bouncer run, `certs/bouncers/sNNNN_s2.certs.gz`) | 83,381 |
-| lemmas in total | 667,719 |
+| CTL machines proven (stage A of the CTL run, `certs/ctl/aNNN.certs.gz`) | 44,422 |
+| lemmas in total | 712,141 |
 | proof files (bitpack checker, `coq/proofs/`) | 11,098 |
 | proof files (bouncer checker, rendered from `certs/bouncers/`) | 23,881 (stage 1: 13,279, stage 2: 10,602) |
-| shards | 129 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun) + 1000 bouncer shards (`s0000` ... `s0999`) + 1,000 stage-2 bouncer shards (`s0000_s2` ... `s0999_s2`) |
+| proof files (CTL checker, rendered from `certs/ctl/`) | 624 |
+| shards | 129 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun) + 1000 bouncer shards (`s0000` ... `s0999`) + 1,000 stage-2 bouncer shards (`s0000_s2` ... `s0999_s2`) + 240 CTL shards (`a000` ... `a239`) |
 | machines in `certs/legacy.txt` (proven with `TC.v` instead) | 0 |
 | halting holdouts listed in [halters/](halters/) (not Coq-checked) | 6,009 |
 | long halters (2^30 < steps <= 2^34) found among 1,746,757 sampled `UNKNOWN` machines ([halters/halters_ext.tsv](halters/halters_ext.tsv)) | 5,841 (estimated about 43,400 in the whole list, from the uniform part of the sample) |
@@ -65,9 +68,11 @@ before the commit (source check, `coqc`, `scripts/check_log.py`): no failure, on
 bouncer files). Every stage-2 proof file was rendered from these certificates and compiled with `scripts/build.sh`
 before publication; all logs passed `scripts/check_log.py`. The machine set of the bitpack lemmas equals the
 `TC`/`CYCLER` rows of the final scan result exactly, and the machine set of the bouncer lemmas of each stage equals
-the Coq-proven set of that stage of the bouncer run exactly.
+the Coq-proven set of that stage of the bouncer run exactly. Every CTL proof file was rendered from `certs/ctl/` and
+compiled with `scripts/build.sh` (busycoq `d7ff927` plus the vendored `CTL.v` of `4075252`) before the commit: no
+failure, only the allowed CTL axioms (primitive integers and arrays and their specifications).
 
-Last update: 2026-12-05 UTC
+Last update: 2026-12-06 UTC
 <!-- STATUS:END -->
 
 ## What is proven
