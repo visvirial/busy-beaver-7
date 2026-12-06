@@ -122,3 +122,17 @@ deterministic function of the certificate lines. `certs/ctl/files.tsv` is the ma
 sha256`, plus `# machines <count> sha256 <hash>` and `# stage <letter> machines <count> sha256 <hash>`).
 `scripts/make_ctl_certs.py` built this directory from the stage-A decider result and its Coq check (only terms whose
 lemma compiled; every machine must be in the stage-A input list).
+
+**Provenance.** `certs/ctl/provenance/<stage>.tsv.gz` (gzip-compressed, header `tm chunk config coq_pass`,
+tab-separated, sorted by machine) records where each certificate of that stage came from:
+
+| column | meaning |
+|---|---|
+| `tm` | the machine (one row per certificate of the stage, no other rows) |
+| `chunk` | the input chunk `cNNNN` (5,000 machines of the stage input list) the machine was decided in; the shard is `<stage><NNNN // 10>` |
+| `config` | the deciding configuration: 1-based line number in `docs/ctl_stage<STAGE>_configs.txt` (the stage's cascade, in order) of ccz181078's C++ decider, see docs/method.md |
+| `coq_pass` | `1`: the term printed by `main.cpp to_coq` for that configuration compiled as is; `2`: it needed `maxT` and `maxS` raised 10 times (the stored term is the raised one) |
+
+The provenance is documentation only: the proofs do not depend on it. `scripts/gen_ctl.py check` (and therefore
+`scripts/check_sources.py`) checks that every certificate has exactly one provenance row, that the chunk belongs to
+the certificate's shard and that the configuration exists.

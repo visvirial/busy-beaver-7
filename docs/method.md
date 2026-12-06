@@ -131,8 +131,12 @@ modulo `mod`), on block machines of block size `bsz`; and `CTL` with the same la
 steps (the `MitM_CTL` configurations of the C++ decider). `decide_nonhalt tm arg` runs the decider selected by `arg`
 inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies non-halting.
 
-- **Decider**: ccz181078's C++ decider (github.com/ccz181078/TM, `main.cpp`, built for 7 states), the
-  same algorithms as `CTL.v`. Stage A applied a cascade of 19 configurations (`docs/ctl_stageA_configs.txt`, in order) to the
+- **Decider**: ccz181078's C++ decider (github.com/ccz181078/TM, branch `FAR`, commit
+  `1776181277e86f59862a18c3e0a1214df6b05808`, `main.cpp`), the same algorithms as `CTL.v`. It was built for 7
+  states (`#define BB7` instead of `#define BB6`) with one more change that does not affect any result: `exec` mode
+  also prints each machine's result and run time to stderr. Which configuration decided each machine, in which input
+  chunk, and whether its Coq term needed raised limits is recorded in `certs/ctl/provenance/` (see
+  certs/README.md). Stage A applied a cascade of 19 configurations (`docs/ctl_stageA_configs.txt`, in order) to the
   11,982,511 holdouts that are neither proven by the bitpack or bouncer checker nor listed as halters; each machine
   was given to the next configuration only if the previous ones failed. It decided 44,422 machines (0.37%).
 - **Certificates**: for each decided machine, `main.cpp to_coq` re-runs the deciding configuration and prints the

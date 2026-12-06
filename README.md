@@ -193,7 +193,8 @@ certs/bouncers/  <shard>.certs.gz (stage 1) and <shard>_s2.certs.gz (stage 2), o
                  bouncer proof files (rendered into _build/bouncers/<shard>/<shard>_X<nnnn>.v, not committed)
 certs/ctl/       <shard>.certs.gz, one CTL certificate per proven machine (shard aNNN = stage A chunks
                  c(10*NNN) ... c(10*NNN+9)); files.tsv, the manifest of the CTL proof files (rendered into
-                 _build/ctl/<shard>/<shard>_C<nnnn>.v, not committed)
+                 _build/ctl/<shard>/<shard>_C<nnnn>.v, not committed); provenance/<stage>.tsv.gz, the decider
+                 configuration, input chunk and Coq pass of every certificate
 halters/         halting holdouts: halters.tsv (main scan), halters_ext.tsv (2^34-step search on sampled machines), see halters/README.md
 tools/           the decider, independent checkers and the generators that produced this repository;
                  tools/bouncers/: the bouncer decider bouncer7, its prefilter bpf and the scripts of the bouncer run

@@ -278,6 +278,51 @@ def cmd_render(a):
     print('gen_ctl: %d files rendered to %s' % (n, os.path.relpath(a.out, a.root)), file=sys.stderr)
 
 
+PROV_DIR = os.path.join(DIRNAME, 'provenance')
+PROV_HEADER = 'tm\tchunk\tconfig\tcoq_pass'
+
+
+def check_provenance(root, per, bad):
+    """certs/ctl/provenance/<stage>.tsv.gz: one row per certificate of that stage (and no other row), sorted by TM;
+    the chunk belongs to the machine's shard, the configuration is a line of docs/ctl_stage<STAGE>_configs.txt."""
+    want = {}
+    for shard, tms in per.items():
+        for t in tms:
+            want.setdefault(stage(shard), {})[t] = shard
+    d = os.path.join(root, PROV_DIR)
+    have = sorted(f[:-len('.tsv.gz')] for f in os.listdir(d) if f.endswith('.tsv.gz')) if os.path.isdir(d) else []
+    for st in sorted(set(want) | set(have)):
+        p = os.path.join(d, st + '.tsv.gz')
+        if st not in have:
+            bad.append('missing provenance file %s/%s.tsv.gz' % (PROV_DIR, st)); continue
+        if st not in want:
+            bad.append('provenance file %s/%s.tsv.gz of a stage without certificates' % (PROV_DIR, st)); continue
+        cp = os.path.join(root, 'docs', 'ctl_stage%s_configs.txt' % st.upper())
+        ncfg = sum(1 for l in open(cp) if l.strip()) if os.path.exists(cp) else 0
+        if not ncfg:
+            bad.append('missing configuration list docs/ctl_stage%s_configs.txt' % st.upper())
+        with gzip.open(p, 'rt', encoding='ascii', newline='') as f:
+            lines = f.read().split('\n')
+        if lines[0] != PROV_HEADER or lines[-1] != '':
+            bad.append('%s/%s.tsv.gz: bad header or no final newline' % (PROV_DIR, st)); continue
+        got, prev = set(), ''
+        for ln, l in enumerate(lines[1:-1], 2):
+            x = l.split('\t')
+            ok = (len(x) == 4 and re.fullmatch(TMRE, x[0]) and re.fullmatch(r'c\d{4}', x[1])
+                  and re.fullmatch(r'[1-9]\d*', x[2]) and re.fullmatch(r'[1-9]', x[3]))
+            if not ok or int(x[2]) > ncfg or x[0] <= prev:
+                bad.append('%s/%s.tsv.gz:%d: malformed, unsorted or unknown configuration' % (PROV_DIR, st, ln)); continue
+            prev = x[0]; got.add(x[0])
+            sh = want[st].get(x[0])
+            if sh is None:
+                bad.append('%s/%s.tsv.gz:%d: %s has no certificate of stage %s' % (PROV_DIR, st, ln, x[0], st))
+            elif int(x[1][1:]) // 10 != int(sh[1:]):
+                bad.append('%s/%s.tsv.gz:%d: chunk %s is not in shard %s' % (PROV_DIR, st, ln, x[1], sh))
+        miss = len(set(want[st]) - got)
+        if miss:
+            bad.append('%d certificates of stage %s have no provenance row' % (miss, st))
+
+
 def check(root, jobs):
     """(one-line summary, [problems]) of the complete check (see the module docstring)"""
     man, mn, mh = read_manifest(root)
@@ -306,6 +351,7 @@ def check(root, jobs):
         bad.append('per-stage machine sets %s differ from the manifest %s'
                    % (' '.join('%s:%d' % (k, v[0]) for k, v in st.items()),
                       ' '.join('%s:%d' % (k, v[0]) for k, v in sorted(mst.items()))))
+    check_provenance(root, per, bad)
     oth = other_claims(root, jobs)
     ov = sorted(t for t in set(tms) if t in oth)
     for t in ov[:20]:
