@@ -46,6 +46,56 @@ up to 2^34 = 1.72e10 steps on samples of the machines the main scan left `UNKNOW
   estimate from part U only (about 43,300, 39,900 to 47,000); 2026-12-05: part U2 added, estimate from parts U and U2.
   Rows of the earlier tables are unchanged except `source`.
 
+## All remaining holdouts to 10^10 steps: `halters_sweep.tsv`
+
+`halters_sweep.tsv` lists 18,475 more halting holdouts, found by simulating **every** machine of the
+holdout list that is neither proven non-halting here (bitpack and bouncer proofs) nor listed in `halters.tsv` or
+`halters_ext.tsv` (11,982,511 machines, the input of stage A of the CTL run) for at most 10^10 steps
+(table generated on 2026-12-06). Machines that halt later than 10^10 steps are not covered.
+
+- Simulator: `tools/haltsim.c`, an exact simulator with an unbounded tape. Its default (macro) mode crosses aligned
+  8- and 16-cell windows of a bit-packed tape with per-machine lookup tables and longer windows (64 to 256 cells)
+  with memoised crossings built from their two halves; a machine that halts inside a window, or whose next crossing
+  would pass the limit, is single-stepped, so the step count of a `HALT` row is exact. It stops a machine early
+  only with one of two simple non-halting proofs: the head is trapped forever in an 8-cell window (`cycle`), or the
+  head runs forever into blank tape in a cycle of states (`escape`). Tape limit 2 GiB (1.7e10 cells) per machine;
+  a machine needing more is reported as `ERROR` and stays undecided.
+- Validation before the sweep (no difference in any case): macro mode against `--naive` mode on 3,000 uniformly
+  sampled input machines (10^8 steps) and 20,000 random 7-state machines (10^6 steps, 6,551 halting); all 5,841
+  machines of `halters_ext.tsv` halt in macro mode at exactly the step count listed there (limit 2e10).
+- Result for the 11,982,511 machines: 18,475 halt, 11,962,817 run to the limit,
+  1,178 are proven non-halting by `escape` and 41 by `cycle`, 0 `ERROR`.
+  About 5,260 core-hours on rented CPUs.
+- Check: every `HALT` machine was simulated again with `haltsim --naive` (a plain byte tape and one transition per
+  loop iteration; the same program, but no simulation code is shared with the macro engine; limit 1.2e10, tape
+  4 GiB, about 179 core-hours). A machine is listed only if the naive run halts at exactly the same
+  step (18,475 of 18,475; 0 excluded). `tools/hcanon.c` (a third simulator) confirms
+  that every listed machine is in the canonical form `canon` (the form of the holdout list).
+  `scripts/make_halters_sweep.py` builds the table from the sweep rows and the naive rows and does all these checks;
+  it also checks that the sweep rows cover the input exactly and that every machine is in the input.
+- 0 of them are in `halters.tsv` or `halters_ext.tsv` (none can be: the input excludes those tables).
+  The search of public halter lists and the wiki described below was not repeated for this table.
+- They halt at 298,702,281 to 9,999,752,064 steps. By step range [1, 2^30], (2^30, 2e9], (2e9, 4e9],
+  (4e9, 8e9], (8e9, 1e10]: 62, 3,895, 3,675, 6,094, 4,749. The 62 machines that halt within 2^30 steps (the step limit of the
+  main scan) visit more than 2^20 cells, so the main scan stopped them as `OUT`. Some of them leave millions of
+  1s on the tape (8,388,736 for the machine that halts after 973,082,722 steps); `tools/hcanon.c` gives sigma and
+  span for any row.
+- Of the 11,982,511 input machines, 44,422 are proven non-halting by stage A of the CTL run (disjoint from this
+  table; `scripts/check_sources.py` checks it) and 18,475 halt; 11,919,614 remain undecided.
+
+### Format of `halters_sweep.tsv` (tab-separated, header line, sorted by `steps`)
+
+| column | meaning |
+|---|---|
+| `tm` | the machine as it appears in the holdout list |
+| `steps` | number of steps until the undefined transition is reached, counting that transition (bbchallenge convention), from the naive re-run |
+| `canon` | tree-normal form, computed by `tools/hcanon.c` (equal to `tm` for every row) |
+| `claimed_steps` | step count of the sweep (macro mode) |
+| `step_check` | `ok`: the naive re-run halts at exactly `claimed_steps` (only such rows are listed) |
+
+The columns `sigma`, `span`, `halt_tr` and `usedkey` of the other tables are not given: they need one more full
+simulation of every machine (`tools/hcanon.c MAXSTEPS < tms` prints them).
+
 ## Format of `halters.tsv` (tab-separated, header line)
 
 | column | meaning |
