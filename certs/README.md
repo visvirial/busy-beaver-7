@@ -93,12 +93,12 @@ the lines unchanged).
 cells and at most 100 candidates per machine. Its certificates have the same format and are checked by the same
 lemma form; no stage-2 machine also has a stage-1 certificate.
 
-## CTL certificates (`certs/ctl/`) -- DRAFT
+## CTL certificates (`certs/ctl/`)
 
 `certs/ctl/<shard>.certs.gz` (gzip-compressed text, sorted by machine) hold one line per machine proven by
 busycoq's CTL deciders. Shard `aNNN` holds the machines of stage A of the CTL run that were decided in the input
-chunks `c(10*NNN)` ... `c(10*NNN+9)` (chunks of 5,000 machines of the stage-A input list; <N_SHARDS> shards,
-<N_CTL> machines). Format (space-separated):
+chunks `c(10*NNN)` ... `c(10*NNN+9)` (chunks of 5,000 machines of the stage-A input list; 240 shards,
+44,422 machines). Format (space-separated):
 
 ```
 <tm> <constructor> <n> <n> ...

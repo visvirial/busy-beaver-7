@@ -1,0 +1,19 @@
+MitM_CTL n 1 sim 1001 CPS_LRU maxT 30000 LRUH 2 H 1 tH 1 run
+FAR CPS_LRU maxT 100000 LRUH 2 H 1 tH 0 n 4 run
+FAR CPS_LRU maxT 100000 LRUH 3 H 1 tH 0 n 3 run
+FAR CPS_LRU maxT 100000 LRUH 5 H 0 tH 0 n 4 run
+FAR RWL_mod maxT 100000 H 3 tH 0 mnc 1 mod 2 n 3 run
+MitM_CTL n 3 sim 1001 CPS_LRU maxT 30000 LRUH 6 H 1 tH 1 run
+FAR CPS_LRU maxT 100000 LRUH 3 H 1 tH 0 n 6 run
+FAR CPS_LRU maxT 100000 LRUH 2 H 1 tH 0 n 8 run
+FAR RWL_mod maxT 100000 H 8 tH 0 mnc 1 mod 4 n 2 run
+FAR CPS_LRU maxT 100000 LRUH 6 H 1 tH 0 n 12 run
+FAR CPS_LRU maxT 100000 LRUH 5 H 1 tH 0 n 8 run
+FAR CPS_LRU maxT 100000 LRUH 5 H 1 tH 0 n 10 run
+FAR CPS_LRU maxT 100000 LRUH 4 H 1 tH 0 n 6 run
+FAR RWL_mod maxT 100000 H 6 tH 0 mnc 1 mod 6 n 2 run
+FAR RWL_mod maxT 100000 H 4 tH 0 mnc 1 mod 6 n 4 run
+FAR CPS_LRU maxT 100000 LRUH 8 H 0 tH 0 n 8 run
+FAR CPS_LRU maxT 100000 LRUH 8 H 0 tH 0 n 12 run
+FAR CPS_LRU maxT 100000 LRUH 4 H 1 tH 0 n 12 run
+FAR CPS_LRU maxT 100000 LRUH 5 H 1 tH 0 n 12 run

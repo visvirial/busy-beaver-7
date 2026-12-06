@@ -147,7 +147,7 @@ overhead; a proof file needs up to about 0.9 GB of RAM. The certificates have `s
 `shifts` lists of up to 32,768 pairs (Definitions of up to 300 kB on one line): `coqc` built with OCaml 4.x
 overflows the default 8 MB stack on the largest ones, so `scripts/build.sh` raises the stack limit.
 
-## busycoq's CTL deciders for 7 states (`CTL.v`, `CTL72.v`) -- DRAFT
+## busycoq's CTL deciders for 7 states (`CTL.v`, `CTL72.v`)
 
 The CTL proof files (rendered from `certs/ctl/` by `scripts/gen_ctl.py`) apply busycoq's
 

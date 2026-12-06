@@ -120,7 +120,7 @@ same state at the same end and the new symbolic tape is a special case of the ol
   `scripts/build.sh` before the commit. Every one of the 83,381 stage-2 lemmas was compiled in the bouncer run
   (files of 10 lemmas, the same checker and lemma text); The stage-2 files were compiled in full before publication, split over several machines by file list; the logs were checked with scripts/check_log.py.
 
-## 2c. CTL machines (stage A of the CTL run) -- DRAFT, numbers are placeholders
+## 2c. CTL machines (stage A of the CTL run)
 
 A closed tape language (CTL) proof shows that a set of configurations, described by a finite automaton over the
 tape contents, contains the start configuration, is closed under the machine's step relation and contains no
@@ -132,14 +132,13 @@ steps (the `MitM_CTL` configurations of the C++ decider). `decide_nonhalt tm arg
 inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies non-halting.
 
 - **Decider**: ccz181078's C++ decider (github.com/ccz181078/TM, `main.cpp`, built for 7 states), the
-  same algorithms as `CTL.v`. Stage A applied a cascade of 19 configurations (<CFG_LIST_LOCATION>) to the
+  same algorithms as `CTL.v`. Stage A applied a cascade of 19 configurations (`docs/ctl_stageA_configs.txt`, in order) to the
   11,982,511 holdouts that are neither proven by the bitpack or bouncer checker nor listed as halters; each machine
-  was given to the next configuration only if the previous ones failed. It decided <N_CTL> machines (<RATE>%).
+  was given to the next configuration only if the previous ones failed. It decided 44,422 machines (0.37%).
 - **Certificates**: for each decided machine, `main.cpp to_coq` re-runs the deciding configuration and prints the
   `DeciderParameter` term (for example `CPS_LRU_FAR 200000 100000 6 3200 1 2 0 0`: `maxT maxS bsz bmaxT len1 len2
-  len3 LRU_n`). The Coq decider can need more steps than the C++ run: in the stage-A test, about <P1_FAIL>% of the
-  lemmas failed with the printed limits and all but <N_FAIL> of them passed with `maxT` and `maxS` raised 10 (or
-  100) times. The certificate stored in `certs/ctl/` is the term whose lemma compiled.
+  len3 LRU_n`). The Coq decider can need more steps than the C++ run: in stage A, 2,272 of the 44,422
+  lemmas (5.1%) failed with the printed limits, and all of them passed with `maxT` and `maxS` raised 10 times. The certificate stored in `certs/ctl/` is the term whose lemma compiled.
 - **Coq**: `decide_nonhalt_spec` from `CTL.v` (unmodified upstream file, commit `4075252`; this version is
   axiom-free apart from primitive integers and arrays) instantiated by `coq/framework/CTL72.v`
   (`Module CTLDecider72 := CTLDecider BB72.`, derived from upstream `CTL62.v`).

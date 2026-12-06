@@ -124,7 +124,7 @@ values (`d`, `n0`, `n1`, `split`, `shifts`) are hints, a wrong one makes `Qed` f
 the certificate's lists. Each file ends with `Definition ALL := (nh_1, ..., nh_k). Print Assumptions ALL.`, which
 covers every lemma of the file.
 
-### CTL machines (DRAFT: numbers are placeholders)
+### CTL machines
 
 For every machine `M` in `certs/ctl/`, the CTL proof file rendered by `scripts/gen_ctl.py` contains
 
@@ -143,11 +143,10 @@ values are hints, a wrong one makes `Qed` fail. Each file ends with `Definition 
 Print Assumptions ALL.`
 
 These machines were found by stage A of the CTL run: a cascade of 19 decider configurations applied to the
-<N_INPUT> holdouts left by the GPU scan, the bouncer run and the halter searches (11,982,511 machines);
-<N_CTL> machines were decided, and the lemma of every one of them was compiled: <N_P1> with the certificate as the
-decider printed it, <N_P2> after raising its step limits `maxT` and `maxS` tenfold (the Coq checker re-runs the
-decider and can need more steps than the C++ run that found the certificate), <N_P3> a hundredfold;
-<N_FAIL> machines whose lemma did not compile within these limits are not claimed here (listed in <WHERE>).
+11,982,511 holdouts left by the GPU scan, the bouncer run and the halter searches;
+44,422 machines were decided, and the lemma of every one of them was compiled: 42,150 with the certificate as the
+decider printed it, 2,272 after raising its step limits `maxT` and `maxS` tenfold (the Coq checker re-runs the
+decider and can need more steps than the C++ run that found the certificate). No machine needed more.
 
 ## Allowed axioms
 
