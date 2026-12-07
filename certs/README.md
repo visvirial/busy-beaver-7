@@ -98,7 +98,9 @@ lemma form; no stage-2 machine also has a stage-1 certificate.
 `certs/ctl/<shard>.certs.gz` (gzip-compressed text, sorted by machine) hold one line per machine proven by
 busycoq's CTL deciders. Shard `aNNN` holds the machines of stage A of the CTL run that were decided in the input
 chunks `c(10*NNN)` ... `c(10*NNN+9)` (chunks of 5,000 machines of the stage-A input list; 240 shards,
-44,422 machines). Format (space-separated):
+44,422 machines); shard `bNNN` likewise for stage B (chunks of the stage-B input list, which is the stage-A input
+minus the stage-A decided machines; 240 shards, 175,381 machines). These `bNNN` names are unrelated to the main-scan
+shards of `certs/`. Format (space-separated):
 
 ```
 <tm> <constructor> <n> <n> ...
@@ -110,6 +112,7 @@ chunks `c(10*NNN)` ... `c(10*NNN+9)` (chunks of 5,000 machines of the stage-A in
 | `RWL_mod_FAR` | `maxT maxS bsz bmaxT mnc mod len1 len2` |
 | `CPS_LRU` | `simT maxT maxS bsz bmaxT len1 len2 len3 LRU_n` |
 | `RWL_mod` | `simT maxT maxS bsz bmaxT mnc mod len1 len2` |
+| `RNGS_mod_QSym_FAR` | `maxT maxS len1 len2 LRU_n mnc mod NG_n len_h bs_n` |
 
 (constructors of `DeciderParameter` in busycoq's `CTL.v`; `maxT`/`maxS` are step and size limits of the Coq run,
 `bsz`/`bmaxT` the block size and its simulation limit, the others parameters of the tape language). Each line
@@ -120,8 +123,8 @@ As for the bouncers, the proof files are not committed: `scripts/gen_ctl.py rend
 the packing (sorted by estimated Qed time, files of about 120 s on the reference machine, at most 100 lemmas) is a
 deterministic function of the certificate lines. `certs/ctl/files.tsv` is the manifest (`file lemmas est_ms
 sha256`, plus `# machines <count> sha256 <hash>` and `# stage <letter> machines <count> sha256 <hash>`).
-`scripts/make_ctl_certs.py` built this directory from the stage-A decider result and its Coq check (only terms whose
-lemma compiled; every machine must be in the stage-A input list).
+`scripts/make_ctl_certs.py` built this directory from the decider result of each stage and its Coq check (only terms
+whose lemma compiled; every machine must be in that stage's input list).
 
 **Provenance.** `certs/ctl/provenance/<stage>.tsv.gz` (gzip-compressed, header `tm chunk config coq_pass`,
 tab-separated, sorted by machine) records where each certificate of that stage came from:

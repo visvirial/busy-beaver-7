@@ -44,7 +44,7 @@ bouncer machine has a TC/CYCLER certificate or is listed as a halter (`scripts/c
 <!-- STATUS:BEGIN -->
 Run state: every `TC` and `CYCLER` machine of the final scan result has a bitpack proof here (**finished**); every
 machine decided by stage 1 or stage 2 of the bouncer run has a bouncer proof here (both stages **finished**); every
-machine decided by stage A of the CTL run has a CTL proof here (**finished**).
+machine decided by stage A or stage B of the CTL run has a CTL proof here (both stages **finished**).
 
 | | count |
 |---|---|
@@ -54,11 +54,12 @@ machine decided by stage A of the CTL run has a CTL proof here (**finished**).
 | bouncers proven (stage 1 of the bouncer run, `certs/bouncers/sNNNN.certs.gz`) | 351,200 |
 | bouncers proven (stage 2 of the bouncer run, `certs/bouncers/sNNNN_s2.certs.gz`) | 83,381 |
 | CTL machines proven (stage A of the CTL run, `certs/ctl/aNNN.certs.gz`) | 44,422 |
-| lemmas in total | 712,141 |
+| CTL machines proven (stage B of the CTL run, `certs/ctl/bNNN.certs.gz`) | 175,381 |
+| lemmas in total | 887,522 |
 | proof files (bitpack checker, `coq/proofs/`) | 11,098 |
 | proof files (bouncer checker, rendered from `certs/bouncers/`) | 23,881 (stage 1: 13,279, stage 2: 10,602) |
-| proof files (CTL checker, rendered from `certs/ctl/`) | 624 |
-| shards | 129 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun) + 1000 bouncer shards (`s0000` ... `s0999`) + 1,000 stage-2 bouncer shards (`s0000_s2` ... `s0999_s2`) + 240 CTL shards (`a000` ... `a239`) |
+| proof files (CTL checker, rendered from `certs/ctl/`) | 35,844 (stage A: 624, stage B: 35,220) |
+| shards | 129 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun) + 1000 bouncer shards (`s0000` ... `s0999`) + 1,000 stage-2 bouncer shards (`s0000_s2` ... `s0999_s2`) + 480 CTL shards (`a000` ... `a239` of stage A, `b000` ... `b239` of stage B, in `certs/ctl/`; the stage-B CTL shards are unrelated to the main-scan shards `b000` ... `b126` in `certs/`) |
 | machines in `certs/legacy.txt` (proven with `TC.v` instead) | 0 |
 | halting holdouts listed in [halters/](halters/) (not Coq-checked) | 6,009 |
 | long halters (2^30 < steps <= 2^34) found among 1,746,757 sampled `UNKNOWN` machines ([halters/halters_ext.tsv](halters/halters_ext.tsv)) | 5,841 (estimated about 43,400 in the whole list, from the uniform part of the sample) |
@@ -73,7 +74,7 @@ the Coq-proven set of that stage of the bouncer run exactly. Every CTL proof fil
 compiled with `scripts/build.sh` (busycoq `d7ff927` plus the vendored `CTL.v` of `4075252`) before the commit: no
 failure, only the allowed CTL axioms (primitive integers and arrays and their specifications).
 
-Last update: 2026-12-06 UTC
+Last update: 2026-12-08 UTC
 <!-- STATUS:END -->
 
 ## What is proven
@@ -148,11 +149,17 @@ its numeric parameters, exactly as ccz181078's decider (`main.cpp to_coq`, githu
 values are hints, a wrong one makes `Qed` fail. Each file ends with `Definition ALL := (nh_1, ..., nh_k).
 Print Assumptions ALL.`
 
-These machines were found by stage A of the CTL run: a cascade of 19 decider configurations applied to the
+The stage-A machines were found by a cascade of 19 decider configurations applied to the
 11,982,511 holdouts left by the GPU scan, the bouncer run and the halter searches;
 44,422 machines were decided, and the lemma of every one of them was compiled: 42,150 with the certificate as the
 decider printed it, 2,272 after raising its step limits `maxT` and `maxS` tenfold (the Coq checker re-runs the
 decider and can need more steps than the C++ run that found the certificate). No machine needed more.
+
+Stage B applied 3 further configurations with a larger step limit (`maxT` 10^6, `docs/ctl_stageB_configs.txt`) to
+the 11,938,089 machines that stage A left undecided and decided 175,381 more (1.47%); every lemma was compiled, 149
+of them (0.08%) after raising `maxT` and `maxS` tenfold. Stage-B shards are named `b000` ... `b239` like the stage-A
+shards `a000` ... `a239`; they live in `certs/ctl/` and have nothing to do with the main-scan shards `b000` ...
+`b126` of `certs/` and `coq/proofs/`.
 
 ## Allowed axioms
 
@@ -193,7 +200,7 @@ certs/bouncers/  <shard>.certs.gz (stage 1) and <shard>_s2.certs.gz (stage 2), o
                  machine; files.tsv, the manifest of the
                  bouncer proof files (rendered into _build/bouncers/<shard>/<shard>_X<nnnn>.v, not committed)
 certs/ctl/       <shard>.certs.gz, one CTL certificate per proven machine (shard aNNN = stage A chunks
-                 c(10*NNN) ... c(10*NNN+9)); files.tsv, the manifest of the CTL proof files (rendered into
+                 c(10*NNN) ... c(10*NNN+9), bNNN = stage B chunks likewise); files.tsv, the manifest of the CTL proof files (rendered into
                  _build/ctl/<shard>/<shard>_C<nnnn>.v, not committed); provenance/<stage>.tsv.gz, the decider
                  configuration, input chunk and Coq pass of every certificate
 halters/         halting holdouts: halters.tsv (main scan), halters_ext.tsv (2^34-step search on sampled machines),
@@ -249,9 +256,13 @@ of the 13,279 files, 351,200 lemmas, no failure) took 403 core-hours on three ho
 files were compiled inside the `coqorg/coq:8.20.1` image that the workflows use. Peak RSS was 0.90 GB per coqc
 process.
 
-The CTL files are estimated at <CTL_REF_HOURS> core-hours on the reference machine (`scripts/gen_ctl.py`: 1.1 s per
-FAR lemma plus `maxT * 1e-6` s, 0.05 s per CTL lemma, 2.5 s per file, files of about 120 s; measured on stage-A test
-compiles: <MEAN_S> s per lemma on average, at most <MAX_S> s).
+The CTL files are estimated at 1,272 core-hours on the reference machine (stage A: 16, stage B: 1,256;
+`scripts/gen_ctl.py`: 1.1 s per FAR lemma plus `maxT * 1e-6` s, or `maxT * 1.2e-5` s in stage B, whose lemmas need
+much more work per step limit; 0.05 s per CTL lemma, 2.5 s per file; files of about 120 s and at most 100 lemmas).
+Measured in the Coq check of the CTL run: stage A 1.96 s per lemma on average (at most 6.8 s), stage B 28.7 s (at
+most 276 s, 450 s with raised limits). The full local check of the stage-B files before the commit (`scripts/build.sh` in the repository layout, every one
+of the 35,220 files, 175,381 lemmas, no failure) took 1,271 core-hours on two 64-vCPU hosts with 62 parallel coqc
+processes each (median 122 s, at most 555 s per file), 8.9 and 11.7 hours of wall time.
 
 The stage-2 files (`<slice>_s2/`) are estimated at 940 core-hours on the reference machine with the same
 formula; their certificates are much longer (about 20 times the checking time per lemma), so they are packed into
