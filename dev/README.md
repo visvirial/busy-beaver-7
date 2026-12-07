@@ -52,6 +52,8 @@ m3/                   M3: the bouncer decider: port of busycoq's beaver bouncers
 m3opt/                optimisation round 1 of bpf and bouncer7 (b7enum, b7sim, bpf; reviews; final patches)
 m3opt2/               optimisation round 2 of bouncer7 (cycalgo, cycshift, cycstep; reviews)
 ext2/                 M2-ext2: the uniform-sample 2^34-step halting search (driver, remote scripts, post-processing)
+haltsweep/            the 10^10-step halting sweep of all remaining holdouts: fill_sweep_docs.py (fills the numbers of
+                      the documentation from the summary of scripts/make_halters_sweep.py)
 ops/                  operations: Akash and Vast helper scripts, watchers, job renicing, result sync, the
                       bouncer-file verification run (bouncer-verify/), the S4 prefetch and verification (s4prefetch/,
                       s4verify/), the job kit deployed on local host C (m3host_c/), SERVICES.md

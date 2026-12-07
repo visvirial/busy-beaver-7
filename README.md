@@ -62,6 +62,7 @@ machine decided by stage A of the CTL run has a CTL proof here (**finished**).
 | machines in `certs/legacy.txt` (proven with `TC.v` instead) | 0 |
 | halting holdouts listed in [halters/](halters/) (not Coq-checked) | 6,009 |
 | long halters (2^30 < steps <= 2^34) found among 1,746,757 sampled `UNKNOWN` machines ([halters/halters_ext.tsv](halters/halters_ext.tsv)) | 5,841 (estimated about 43,400 in the whole list, from the uniform part of the sample) |
+| halters found by simulating all 11,982,511 remaining holdouts for 10^10 steps ([halters/halters_sweep.tsv](halters/halters_sweep.tsv), every step count confirmed by a second, naive simulation) | 18,475 |
 
 Every bitpack and stage-1 bouncer proof file was compiled with Coq 8.20.1 and busycoq `d7ff927` by `scripts/build.sh`
 before the commit (source check, `coqc`, `scripts/check_log.py`): no failure, only the allowed axioms (none for the
@@ -195,13 +196,15 @@ certs/ctl/       <shard>.certs.gz, one CTL certificate per proven machine (shard
                  c(10*NNN) ... c(10*NNN+9)); files.tsv, the manifest of the CTL proof files (rendered into
                  _build/ctl/<shard>/<shard>_C<nnnn>.v, not committed); provenance/<stage>.tsv.gz, the decider
                  configuration, input chunk and Coq pass of every certificate
-halters/         halting holdouts: halters.tsv (main scan), halters_ext.tsv (2^34-step search on sampled machines), see halters/README.md
+halters/         halting holdouts: halters.tsv (main scan), halters_ext.tsv (2^34-step search on sampled machines),
+                 halters_sweep.tsv (10^10-step simulation of all remaining holdouts), see halters/README.md
 tools/           the decider, independent checkers and the generators that produced this repository;
                  tools/bouncers/: the bouncer decider bouncer7, its prefilter bpf and the scripts of the bouncer run
 scripts/         make_certs.py (builds certs/ from the gpulin rows and the tcplan budgets), gen_bitpack.py (renders
                  coq/proofs/ from certs/), make_bouncer_certs.py (builds certs/bouncers/ from the bouncer run),
                  gen_bouncers.py (renders the bouncer proof files, manifest, locate), build.sh (compile + axiom
-                 check), check_log.py, check_sources.py, ci/ (helpers of the GitHub Actions workflows)
+                 check), check_log.py, check_sources.py, make_halters_sweep.py (builds halters/halters_sweep.tsv from
+                 the halting sweep and its naive re-run), ci/ (helpers of the GitHub Actions workflows)
 docs/method.md   decider specification, verification chain, review findings
 dev/             working sources as used (experiments, run orchestration, ops scripts); unmaintained archive, see dev/README.md
 LICENSE          MIT; LICENSES/busycoq-MIT.txt is busycoq's license (framework files are derived from it);

@@ -153,6 +153,32 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
   `scripts/build.sh` before the commit (all 624 files, 44,422 lemmas: no failure, every log accepted by
   `scripts/check_log.py`).
 
+## 2d. Halting sweep (not Coq-checked)
+
+`tools/haltsim.c` simulated each of the 11,982,511 machines of the stage-A input (all holdouts that are neither
+proven by the bitpack or bouncer checker nor listed as halters) from the blank tape for at most 10^10 steps.
+
+- **Simulator**: exact, unbounded tape (doubled and re-centred when the head comes near an end; a configurable
+  memory limit gives `ERROR` instead of a silent stop). Default macro mode: a bit-packed tape whose aligned 8- and
+  16-cell windows are crossed with one lookup in a per-machine table (state, entry side, contents) -> (contents,
+  state, exit side, steps), filled lazily along the actual trajectory, and 64- to 256-cell windows crossed with
+  content-keyed memoised crossings built from their two halves (the engine of `tools/bouncers/bpf.c` without the
+  record logic). Halting inside a window, or a crossing that would pass the limit, falls back to single steps, so
+  the step count of a halt is exact and never above the limit. Steps are counted as in bbchallenge (the halting
+  transition counts). Early stops are only the two non-halting proofs `cycle` (a table fill shows that the head
+  never leaves an 8-cell window: more steps than configurations) and `escape` (all blank tape ahead of the head and
+  a cycle of states that reads 0 and keeps moving in the same direction).
+- **Validation** before the sweep: macro and `--naive` mode agree on status and step count for 3,000 uniformly
+  sampled input machines (10^8 steps) and 20,000 random 7-state machines (10^6 steps, also with a tiny initial
+  tape to exercise the tape growth); macro mode reproduces the step counts of all 5,841 machines of
+  `halters_ext.tsv` (limit 2e10).
+- **Check of the result**: every `HALT` machine was run again in `--naive` mode (byte tape, one transition per loop
+  iteration, no simulation code shared with the macro engine) and is listed in `halters/halters_sweep.tsv` only if
+  it halts at exactly the same step. `scripts/make_halters_sweep.py` builds the table and checks that the sweep rows
+  cover the input exactly, that every machine is in the input, that `tools/hcanon.c` gives the canonical form equal
+  to the machine string, and that no machine is already in `halters.tsv` or `halters_ext.tsv` with a different
+  step count. The numbers are in halters/README.md.
+
 ## 3. Verification chain
 
 1. **GPU** (`gpulin`): scan, produce `(t0, p, d, L, R)` for `TC` / `CYCLER`, and the step count for `HALT`.
@@ -176,12 +202,15 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
    input lines byte for byte) -> `scripts/make_bouncer_certs.py` writes `certs/bouncers/` (only certificates whose
    lemma was accepted) -> `scripts/gen_bouncers.py` renders the proof files, checked against the manifest ->
    `scripts/build.sh` and the `verify` workflow compile them as in 3a (no assumption allowed).
+3d. **Halting sweep**: `haltsim` macro mode -> `haltsim --naive` re-run of every `HALT` row ->
+   `scripts/make_halters_sweep.py` (exact step match, input membership and coverage, canonical form) ->
+   `halters/halters_sweep.tsv`.
 4. **Audit** (`scripts/check_sources.py`, and before the commit a comparison of the compiled lemmas with the
    final result list): every `TC`/`CYCLER` machine of the scan has exactly one lemma, every lemma is about a
    machine of the scan with the right kind, no source was altered.
 
 Only steps 3a and 3b (from the certificates on) matter for the non-halting claims of this repository; steps 1-3 explain where the machines and
-the hints come from, and halting machines (not Coq-checked) rely on step 2. (Until December 2026 step 3 was a
+the hints come from, and halting machines (not Coq-checked) rely on step 2 (the sweep halters on step 3d). (Until December 2026 step 3 was a
 `TC.v` run on the compute hosts, `tcplan` -> `tools/gen_coq.py` -> `coqc`, and only machines proven there were
 exported; that run proved 105,985 machines before it was replaced.)
 
