@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """sample.py SEED OUT.v [--lemmas 3] [--max-cost 5] [--bouncer-out B.v] [--bouncer-lemmas 2]
-                [--bouncer-s2-lemmas 0] [--s2-max-cost 20]:
+                [--bouncer-s2-lemmas 0] [--s2-max-cost 20] [--ctl-out C.v] [--ctl-lemmas 2]:
 write proof files with a pseudo-random sample of lemmas.
 
 The lemmas are drawn (random.Random(SEED)) from all certificate rows (certs/*.tsv) whose estimated Qed time on the
@@ -9,7 +9,8 @@ scripts/gen_bitpack.py exactly like the repository files, so scripts/check_log.p
 --bouncer-out, a second file is written with --bouncer-lemmas machines drawn from certs/bouncers/ (estimate
 scripts/gen_bouncers.py est at most --max-cost) and --bouncer-s2-lemmas more from the stage-2 files
 certs/bouncers/*_s2.certs.gz (estimate at most --s2-max-cost; their lemmas take 10 s or more), rendered by
-scripts/gen_bouncers.py. Used by
+scripts/gen_bouncers.py. With --ctl-out, a third file is written with --ctl-lemmas machines drawn from
+certs/ctl/ (estimate scripts/gen_ctl.py est at most --max-cost), rendered by scripts/gen_ctl.py. Used by
 .github/workflows/ci.yml as a quick smoke test of the toolchain; the full check of every file is
 .github/workflows/verify.yml."""
 import argparse, os, random, sys
@@ -18,12 +19,14 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 sys.path.insert(0, os.path.join(ROOT, 'scripts'))
 import gen_bitpack  # noqa: E402
 import gen_bouncers  # noqa: E402
+import gen_ctl  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument('seed'); ap.add_argument('out')
 ap.add_argument('--lemmas', type=int, default=3); ap.add_argument('--max-cost', type=float, default=5.0)
 ap.add_argument('--bouncer-out'); ap.add_argument('--bouncer-lemmas', type=int, default=2)
 ap.add_argument('--bouncer-s2-lemmas', type=int, default=0); ap.add_argument('--s2-max-cost', type=float, default=20.0)
+ap.add_argument('--ctl-out'); ap.add_argument('--ctl-lemmas', type=int, default=2)
 a = ap.parse_args()
 bad = []
 shards, _ = gen_bitpack.read_certs(ROOT, bad)
@@ -65,3 +68,22 @@ if a.bouncer_out:
                       % (s, c[0], c[1], c[2], c[3], gen_bouncers.est(c)))
     os.makedirs(os.path.dirname(os.path.abspath(a.bouncer_out)), exist_ok=True)
     open(a.bouncer_out, 'w').write(gen_bouncers.render('a sample of certs/bouncers/ (scripts/ci/sample.py)', bpick))
+if a.ctl_out:
+    allc = gen_ctl.shards(ROOT)
+    if not allc:
+        print('sample: no certs/ctl/, no CTL sample written')
+    cpick = []
+    for _ in range(100 * a.ctl_lemmas if allc else 0):       # two-stage draw (shard, then machine), as for the bouncers
+        if len(cpick) >= a.ctl_lemmas:
+            break
+        s = rnd.choice(allc)
+        certs = gen_ctl.read_shard(ROOT, s, bad)
+        if bad:
+            sys.exit('sample.py: invalid CTL certificates: %s' % bad[0])
+        c = rnd.choice(certs)
+        if gen_ctl.est(c) <= a.max_cost and c not in cpick:
+            cpick.append(c)
+            print('sample: %s CTL %s %s %s est=%.2fs' % (s, c[0], c[1], c[2], gen_ctl.est(c)))
+    if cpick:
+        os.makedirs(os.path.dirname(os.path.abspath(a.ctl_out)), exist_ok=True)
+        open(a.ctl_out, 'w').write(gen_ctl.render('a sample of certs/ctl/ (scripts/ci/sample.py)', cpick))

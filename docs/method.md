@@ -120,6 +120,39 @@ same state at the same end and the new symbolic tape is a special case of the ol
   `scripts/build.sh` before the commit. Every one of the 83,381 stage-2 lemmas was compiled in the bouncer run
   (files of 10 lemmas, the same checker and lemma text); The stage-2 files were compiled in full before publication, split over several machines by file list; the logs were checked with scripts/check_log.py.
 
+## 2c. CTL machines (stage A of the CTL run)
+
+A closed tape language (CTL) proof shows that a set of configurations, described by a finite automaton over the
+tape contents, contains the start configuration, is closed under the machine's step relation and contains no
+halting configuration. busycoq's `CTL.v` (ccz181078) contains several such deciders that build the automaton
+themselves and are proven sound in Coq once for all machines: `FAR` ("finite automata reduction") with the
+languages `CPS_LRU` (closed position set with an LRU history of `len` symbols) and `RWL_mod` (repeated word list
+modulo `mod`), on block machines of block size `bsz`; and `CTL` with the same languages after `simT` concrete
+steps (the `MitM_CTL` configurations of the C++ decider). `decide_nonhalt tm arg` runs the decider selected by `arg`
+inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies non-halting.
+
+- **Decider**: ccz181078's C++ decider (github.com/ccz181078/TM, branch `FAR`, commit
+  `1776181277e86f59862a18c3e0a1214df6b05808`, `main.cpp`), the same algorithms as `CTL.v`. It was built for 7
+  states (`#define BB7` instead of `#define BB6`) with one more change that does not affect any result: `exec` mode
+  also prints each machine's result and run time to stderr. Which configuration decided each machine, in which input
+  chunk, and whether its Coq term needed raised limits is recorded in `certs/ctl/provenance/` (see
+  certs/README.md). Stage A applied a cascade of 19 configurations (`docs/ctl_stageA_configs.txt`, in order) to the
+  11,982,511 holdouts that are neither proven by the bitpack or bouncer checker nor listed as halters; each machine
+  was given to the next configuration only if the previous ones failed. It decided 44,422 machines (0.37%).
+- **Certificates**: for each decided machine, `main.cpp to_coq` re-runs the deciding configuration and prints the
+  `DeciderParameter` term (for example `CPS_LRU_FAR 200000 100000 6 3200 1 2 0 0`: `maxT maxS bsz bmaxT len1 len2
+  len3 LRU_n`). The Coq decider can need more steps than the C++ run: in stage A, 2,272 of the 44,422
+  lemmas (5.1%) failed with the printed limits, and all of them passed with `maxT` and `maxS` raised 10 times. The certificate stored in `certs/ctl/` is the term whose lemma compiled.
+- **Coq**: `decide_nonhalt_spec` from `CTL.v` (unmodified upstream file, commit `4075252`; this version is
+  axiom-free apart from primitive integers and arrays) instantiated by `coq/framework/CTL72.v`
+  (`Module CTLDecider72 := CTLDecider BB72.`, derived from upstream `CTL62.v`).
+- **Proof files** are rendered from the certificates (`scripts/gen_ctl.py`), not committed; the manifest
+  `certs/ctl/files.tsv` pins the sha256 of every rendered file. Every lemma was compiled in the CTL run on the compute
+  hosts (files of 40 lemmas for the first pass, 10 for the retries; the same lemma statement, proof by busycoq's
+  `solve_cert` tactic, which expands to the same proof term) and again in the repository layout with
+  `scripts/build.sh` before the commit (all 624 files, 44,422 lemmas: no failure, every log accepted by
+  `scripts/check_log.py`).
+
 ## 3. Verification chain
 
 1. **GPU** (`gpulin`): scan, produce `(t0, p, d, L, R)` for `TC` / `CYCLER`, and the step count for `HALT`.
@@ -134,6 +167,10 @@ same state at the same end and the new symbolic tape is a special case of the ol
 3a. **Coq in this repository**: `scripts/gen_bitpack.py` renders `coq/proofs/` from `certs/` for the bitpack
    checker; `scripts/build.sh` (locally, before the commit) and the `verify` workflow compile every file and check
    every log with `scripts/check_log.py`.
+3c. **CTL**: stage-A decider results -> `main.cpp to_coq` certificate terms -> Coq in the CTL run (pass 1 as
+   printed, pass 2/3 with larger limits for the failures) -> `scripts/make_ctl_certs.py` writes `certs/ctl/` (only
+   terms whose lemma compiled, only machines of the stage-A input) -> `scripts/gen_ctl.py` renders the proof files,
+   checked against the manifest -> `scripts/build.sh` and the `verify` workflow compile them as in 3a (CTL allowlist).
 3b. **Bouncers**: `bouncer7` certificates -> Coq in the bouncer run (every certificate of the decided machines was
    compiled; the lemma texts were compared with the rendering of the certificates and the machine strings with the
    input lines byte for byte) -> `scripts/make_bouncer_certs.py` writes `certs/bouncers/` (only certificates whose
