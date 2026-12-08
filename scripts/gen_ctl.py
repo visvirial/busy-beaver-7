@@ -28,6 +28,7 @@ where <constructor> is a constructor of busycoq's DeciderParameter (CTL.v) with 
     RWL_mod_FAR maxT maxS bsz bmaxT mnc mod len1 len2
     CPS_LRU     simT maxT maxS bsz bmaxT len1 len2 len3 LRU_n
     RWL_mod     simT maxT maxS bsz bmaxT mnc mod len1 len2
+    RNGS_mod_QSym_FAR  maxT maxS len1 len2 LRU_n mnc mod NG_n len_h bs_n
 Every line becomes exactly one lemma (i = position in the file, from 1):
 
     Lemma nh_<i>: ~halts (TM_from_str "<tm>") c0.
@@ -48,7 +49,8 @@ Qed time and then by TM; files are filled in this order and closed when the esti
 the file has MAX_PER_FILE lemmas. Files are <shard>/<shard>_C<nnnn>.v. The estimate (reference machine: one core,
 Coq 8.20.1, the same unit as scripts/gen_bouncers.py) is EST_FILE per file plus, per lemma,
     EST_BASE[constructor] + maxT * EST_T[constructor]
-(fitted on the stage-A test compiles; see est()).
+(fitted on the stage-A test compiles; see est()). Later stages may override EST_T (EST_T_STAGE, fitted on that
+stage's Coq check); stage A keeps the constants above, so its packing does not change.
 """
 import argparse, gzip, hashlib, os, re, sys
 
@@ -62,10 +64,17 @@ EST_FILE = 2.5                         # loading CTL72 and its dependencies
 # (the Qed time is the work the decider actually does, which is usually far below the limit maxT. Stage-A test:
 # FAR lemmas 1.3 s on average on the reference machine at maxT = 200000, about 2.7 s at maxT = 2000000 (retries);
 # CTL lemmas (simT > 0) 0.01 - 0.5 s; loading CTL72 2.5 s per file)
-EST_BASE = {'CPS_LRU_FAR': 1.1, 'RWL_mod_FAR': 1.1, 'CPS_LRU': 0.05, 'RWL_mod': 0.1}
-EST_T = {'CPS_LRU_FAR': 1e-6, 'RWL_mod_FAR': 1e-6, 'CPS_LRU': 1e-6, 'RWL_mod': 1e-6}
-ARITY = {'CPS_LRU_FAR': 8, 'RWL_mod_FAR': 8, 'CPS_LRU': 9, 'RWL_mod': 9}
-MAXT_POS = {'CPS_LRU_FAR': 0, 'RWL_mod_FAR': 0, 'CPS_LRU': 1, 'RWL_mod': 1}   # index of maxT among the numbers
+# RNGS_mod_QSym_FAR (stage C): test compiles of 81 lemmas at maxT 2e6 took 17 s on average (0.2 - 263 s), so
+# 1e-5 s per unit of maxT (~21 s per lemma, files of about 5 lemmas).
+EST_BASE = {'CPS_LRU_FAR': 1.1, 'RWL_mod_FAR': 1.1, 'CPS_LRU': 0.05, 'RWL_mod': 0.1, 'RNGS_mod_QSym_FAR': 1.1}
+EST_T = {'CPS_LRU_FAR': 1e-6, 'RWL_mod_FAR': 1e-6, 'CPS_LRU': 1e-6, 'RWL_mod': 1e-6, 'RNGS_mod_QSym_FAR': 1e-5}
+# per-stage override of EST_T. Stage B (FAR, decider maxT 1e6, certificates maxT 2e6) needs far more Qed work per
+# unit of maxT than stage A: its Coq check measured 24.8 s per lemma on average (86,366 lemmas, max 242 s; retries
+# at maxT 2e7 119 s), and a file of 40 such lemmas needed 2.7 GB of RAM. 1.2e-5 s per unit of maxT gives ~25 s per
+# lemma, i.e. files of about 4-5 lemmas (~1.1 GB).
+EST_T_STAGE = {'b': {'CPS_LRU_FAR': 1.2e-5, 'RWL_mod_FAR': 1.2e-5}}
+ARITY = {'CPS_LRU_FAR': 8, 'RWL_mod_FAR': 8, 'CPS_LRU': 9, 'RWL_mod': 9, 'RNGS_mod_QSym_FAR': 10}
+MAXT_POS = {'CPS_LRU_FAR': 0, 'RWL_mod_FAR': 0, 'CPS_LRU': 1, 'RWL_mod': 1, 'RNGS_mod_QSym_FAR': 0}   # index of maxT among the numbers
 
 SHARDRE = re.compile(r'^[a-z]\d{3}$')
 TMRE = r'(?:[01][LR][A-G]|---){2}(?:_(?:[01][LR][A-G]|---){2}){6}'
@@ -87,9 +96,9 @@ def stage(shard):
     return shard[0]
 
 
-def est(c):
+def est(c, st='a'):
     tm, ctor, nums = c
-    return EST_BASE[ctor] + int(nums.split()[MAXT_POS[ctor]]) * EST_T[ctor]
+    return EST_BASE[ctor] + int(nums.split()[MAXT_POS[ctor]]) * EST_T_STAGE.get(st, {}).get(ctor, EST_T[ctor])
 
 
 def lemma(i, c):
@@ -140,10 +149,11 @@ def read_shard(root, shard, bad):
 
 def plan_shard(shard, certs):
     """[(file id, [certs])] for one shard."""
-    part = sorted(certs, key=lambda c: (est(c), c[0]))
+    st = stage(shard)
+    part = sorted(certs, key=lambda c: (est(c, st), c[0]))
     groups, cur, e = [], [], EST_FILE
     for c in part:
-        cur.append(c); e += est(c)
+        cur.append(c); e += est(c, st)
         if e >= TARGET_S or len(cur) >= MAX_PER_FILE:
             groups.append(cur); cur, e = [], EST_FILE
     if cur:
@@ -151,8 +161,8 @@ def plan_shard(shard, certs):
     return [('%s/%s_C%04d' % (shard, shard, k), g) for k, g in enumerate(groups, 1)]
 
 
-def file_est_ms(g):
-    return int(round((EST_FILE + sum(est(c) for c in g)) * 1000))
+def file_est_ms(g, st='a'):
+    return int(round((EST_FILE + sum(est(c, st) for c in g)) * 1000))
 
 
 def shard_files(args):
@@ -163,7 +173,7 @@ def shard_files(args):
     rows = []
     for fid, g in plan_shard(shard, certs):
         h = hashlib.sha256(render(source(shard), g).encode('ascii')).hexdigest()
-        rows.append((fid, len(g), file_est_ms(g), h))
+        rows.append((fid, len(g), file_est_ms(g, stage(shard)), h))
     return shard, rows, [c[0] for c in certs], bad
 
 
