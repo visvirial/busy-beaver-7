@@ -1,0 +1,8 @@
+FAR RS_mod maxT 1000000 H 24 mnc 1 mod 2 NG_n 6 n 1 run
+FAR RS_mod maxT 1000000 H 24 mnc 1 mod 2 NG_n 10 n 1 run
+FAR RS_mod maxT 1000000 H 24 mnc 1 mod 2 NG_n 12 n 1 run
+FAR RNGS_mod maxT 1000000 H 24 mnc 1 mod 6 NG_n 3 bs_n 0 n 1 run
+FAR RNGS_mod maxT 1000000 H 24 mnc 1 mod 2 NG_n 3 bs_n 24 n 1 run
+FAR RNGS_mod maxT 1000000 H 24 mnc 1 mod 6 NG_n 2 bs_n 8 n 1 run
+FAR RNGS_mod maxT 1000000 H 24 mnc 1 mod 6 NG_n 4 bs_n 8 n 1 run
+FAR RNGS_mod maxT 1000000 H 24 mnc 1 mod 2 NG_n 3 bs_n 16 n 1 run

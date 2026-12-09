@@ -120,7 +120,7 @@ same state at the same end and the new symbolic tape is a special case of the ol
   `scripts/build.sh` before the commit. Every one of the 83,381 stage-2 lemmas was compiled in the bouncer run
   (files of 10 lemmas, the same checker and lemma text); The stage-2 files were compiled in full before publication, split over several machines by file list; the logs were checked with scripts/check_log.py.
 
-## 2c. CTL machines (stages A, B and C of the CTL run)
+## 2c. CTL machines (stages A, B, C and D of the CTL run)
 
 A closed tape language (CTL) proof shows that a set of configurations, described by a finite automaton over the
 tape contents, contains the start configuration, is closed under the machine's step relation and contains no
@@ -145,6 +145,9 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
   Stage C applied 8 more configurations (`docs/ctl_stageC_configs.txt`: `RS_mod` and `RNGS_mod` with `maxT` 10^6,
   same decider binary) in the same way to the 11,744,233 machines left after stage B (its undecided machines minus
   the halters of `halters/halters_sweep.tsv`) and decided 173,004 machines (1.47%).
+  Stage D applied 8 more `RS_mod`/`RNGS_mod` configurations (`docs/ctl_stageD_configs.txt`, `maxT` 10^6; larger
+  `NG_n` and `mod` 6) in the same way to the 11,571,229 machines left after stage C and decided 79,459 machines
+  (0.69%).
 - **Certificates**: for each decided machine, `main.cpp to_coq` re-runs the deciding configuration and prints the
   `DeciderParameter` term (for example `CPS_LRU_FAR 200000 100000 6 3200 1 2 0 0`: `maxT maxS bsz bmaxT len1 len2
   len3 LRU_n`). The Coq decider can need more steps than the C++ run: in stage A, 2,272 of the 44,422
@@ -152,6 +155,8 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
   stage B, 149 of the 175,381 (0.08%), all of which passed the same way. The certificate stored in `certs/ctl/` is the term whose lemma compiled.
   Stage C prints every certificate as `RNGS_mod_QSym_FAR` (`RS_mod` with `NG_n` 1). Of its 173,004 lemmas,
   169,494 compiled as printed, 3,234 with `maxT` and `maxS` raised 10 times and 154 with them raised 100 times.
+  Stage D likewise: of its 79,459 lemmas, 76,635 compiled as printed, 2,812 with tenfold and 12 with 100-fold
+  limits; none failed.
 - **Stage-C n-gram mismatch and rescue**: 118 lemmas (117 of configuration 8, `RNGS_mod` `NG_n` 12, and 1 of
   configuration 6) failed at every limit (100-fold `maxT`, or a time-out there). For the first 36 of them, all of
   configuration 8, the cause was established: the C++ and Coq deciders build different n-grams. The C++ `RNGS_mod::push` takes the last `NG_n`
@@ -176,9 +181,10 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
   hosts (files of 40 lemmas for the first pass, 10 for the retries; the same lemma statement, proof by busycoq's
   `solve_cert` tactic, which expands to the same proof term) and again in the repository layout with
   `scripts/build.sh` before the commit (stage A: all 624 files, 44,422 lemmas; stage B: all 35,220 files, 175,381 lemmas; no failure, every log
-  accepted by `scripts/check_log.py`; stage C: all 14,863 files, 173,004 lemmas). Stage-B lemmas are much slower, so their files hold at most 5 lemmas
+  accepted by `scripts/check_log.py`; stage C: all 14,863 files, 173,004 lemmas; stage D: all 18,048 files, 79,459 lemmas). Stage-B lemmas are much slower, so their files hold at most 5 lemmas
   (`EST_T_STAGE` in `scripts/gen_ctl.py`); the stage-A packing is unchanged. Stage-C files hold at most 13 lemmas
-  (`EST_T_STAGE`, fitted on the stage-C Coq check: 9.8 s per lemma on average with the printed limits).
+  (`EST_T_STAGE`, fitted on the stage-C Coq check: 9.8 s per lemma on average with the printed limits), stage-D
+  files at most 5 (27.8 s per lemma).
 
 ## 2d. Halting sweep (not Coq-checked)
 

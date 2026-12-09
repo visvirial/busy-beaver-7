@@ -110,8 +110,9 @@ lemma form; no stage-2 machine also has a stage-1 certificate.
 busycoq's CTL deciders. Shard `aNNN` holds the machines of stage A of the CTL run that were decided in the input
 chunks `c(10*NNN)` ... `c(10*NNN+9)` (chunks of 5,000 machines of the stage-A input list; 240 shards,
 44,422 machines); shard `bNNN` likewise for stage B (chunks of the stage-B input list, which is the stage-A input
-minus the stage-A decided machines; 240 shards, 175,381 machines) and shard `cNNN` for stage C (the stage-B input
-minus the stage-B decided machines and the halters of `halters/halters_sweep.tsv`; 240 shards, 173,004 machines).
+minus the stage-A decided machines; 240 shards, 175,381 machines) shard `cNNN` for stage C (the stage-B input
+minus the stage-B decided machines and the halters of `halters/halters_sweep.tsv`; 240 shards, 173,004 machines)
+and shard `dNNN` for stage D (the stage-C input minus the stage-C decided machines; 240 shards, 79,459 machines).
 These `bNNN` names are unrelated to the main-scan shards of `certs/`. Format (space-separated):
 
 ```
@@ -148,7 +149,7 @@ tab-separated, sorted by machine) records where each certificate of that stage c
 | `tm` | the machine (one row per certificate of the stage, no other rows) |
 | `chunk` | the input chunk `cNNNN` (5,000 machines of the stage input list) the machine was decided in; the shard is `<stage><NNNN // 10>` |
 | `config` | the deciding configuration: 1-based line number in `docs/ctl_stage<STAGE>_configs.txt` (the stage's cascade, in order) of ccz181078's C++ decider, see docs/method.md |
-| `coq_pass` | `1`: the term printed by `main.cpp to_coq` for that configuration compiled as is; `2`: it needed `maxT` and `maxS` raised 10 times (the stored term is the raised one); `3`: raised 100 times (stage C only); `r`: the stored term is not the one printed for the deciding configuration but another certificate whose lemma compiled (stage C only: 118 machines, 117 of configuration 8 and 1 of configuration 6, whose printed term failed at every limit, with `NG_n`/`bs_n` found by a corrected C++ search, see docs/method.md; 4 machines whose lemma was compiled from the term of another configuration of the cascade in a test sample of the Coq check); `config` is still the deciding configuration |
+| `coq_pass` | `1`: the term printed by `main.cpp to_coq` for that configuration compiled as is; `2`: it needed `maxT` and `maxS` raised 10 times (the stored term is the raised one); `3`: raised 100 times (stages C and D); `r`: the stored term is not the one printed for the deciding configuration but another certificate whose lemma compiled (stage C only: 118 machines, 117 of configuration 8 and 1 of configuration 6, whose printed term failed at every limit, with `NG_n`/`bs_n` found by a corrected C++ search, see docs/method.md; 4 machines whose lemma was compiled from the term of another configuration of the cascade in a test sample of the Coq check); `config` is still the deciding configuration |
 
 The provenance is documentation only: the proofs do not depend on it. `scripts/gen_ctl.py check` (and therefore
 `scripts/check_sources.py`) checks that every certificate has exactly one provenance row, that the chunk belongs to

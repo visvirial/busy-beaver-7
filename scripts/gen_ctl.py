@@ -75,7 +75,10 @@ EST_T = {'CPS_LRU_FAR': 1e-6, 'RWL_mod_FAR': 1e-6, 'CPS_LRU': 1e-6, 'RWL_mod': 1
 # Stage C (RNGS_mod_QSym_FAR only, certificates maxT 2e6, retries 2e7 / 2e8): its Coq check measured 9.8 s per
 # lemma on average at maxT 2e6 (169,498 lemmas, max 264 s), 134 s at 2e7 (max 676 s) and 690 s at 2e8 (max
 # 1,440 s), so 4e-6 s per unit of maxT (~9 s per lemma): files of at most 13 lemmas, median about 110 s.
-EST_T_STAGE = {'b': {'CPS_LRU_FAR': 1.2e-5, 'RWL_mod_FAR': 1.2e-5}, 'c': {'RNGS_mod_QSym_FAR': 4e-6}}
+# Stage D (RNGS_mod_QSym_FAR only, same limits): 27.8 s per lemma on average at maxT 2e6 (76,635 lemmas, max 215 s),
+# 97 s at 2e7 (max 621 s) and 811 s at 2e8 (max 1,293 s), so 1.3e-5 s per unit of maxT: files of at most 5 lemmas.
+EST_T_STAGE = {'b': {'CPS_LRU_FAR': 1.2e-5, 'RWL_mod_FAR': 1.2e-5}, 'c': {'RNGS_mod_QSym_FAR': 4e-6},
+               'd': {'RNGS_mod_QSym_FAR': 1.3e-5}}
 ARITY = {'CPS_LRU_FAR': 8, 'RWL_mod_FAR': 8, 'CPS_LRU': 9, 'RWL_mod': 9, 'RNGS_mod_QSym_FAR': 10}
 MAXT_POS = {'CPS_LRU_FAR': 0, 'RWL_mod_FAR': 0, 'CPS_LRU': 1, 'RWL_mod': 1, 'RNGS_mod_QSym_FAR': 0}   # index of maxT among the numbers
 
