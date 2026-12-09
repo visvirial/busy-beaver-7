@@ -174,6 +174,9 @@ STAGES=decide tools/bouncers/run_shard.sh s5 shards/c0000.txt results/c0000/s5  
 STAGES=coq    tools/bouncers/run_shard.sh s5 shards/c0000.txt results/c0000/s5   # later, possibly on another host
 ```
 
+The proven certificates become stage 3 of `certs/bouncers/` (`c2_NN.certs.gz` = slices `cNN00` ... `cNN99`):
+`scripts/make_bouncer_certs.py results --mode s5 && scripts/gen_bouncers.py manifest`.
+
 | | run C2 (`s5`) |
 |---|---|
 | input | the machines left after the CTL stages (see above) |

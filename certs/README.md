@@ -81,13 +81,14 @@ parameters of the chunked n0 prefix after `n1`:
 ```
 
 Such a line is proven with `verify_bouncer_pf72i_correct _ <dir> <m> <k> <nl> <nr> <n1> <split> <shifts>`
-(coq/framework/BouncersPF.v; `n0` is then informational). All lines of one shard must have the same form; none of the
-committed shards uses this form yet.
+(coq/framework/BouncersPF.v; `n0` is then informational). All lines of one shard must have the same form; the
+stage-3 shards (below) always use this form, the stage-1 and stage-2 shards never.
 
 The proof files are not committed. `scripts/gen_bouncers.py render` writes them to `_build/bouncers/<shard>/` (about
 2.2 GB of text; `scripts/build.sh` does this automatically); the packing into files (sorted by estimated Qed time,
 files of about 60 s on the reference machine, at most 100 lemmas) is a deterministic function of the certificate
-lines (files of about 60 s for stage 1 and about 300 s for stage 2, whose lemmas take much longer).
+lines (files of about 60 s for stage 1, about 300 s for stage 2 and about 600 s for stage 3, whose lemmas take much
+longer).
 `certs/bouncers/files.tsv` is the manifest: one row per proof file (`file lemmas est_ms sha256`; `est_ms` is
 the estimated compile time on the reference machine), and a first line `# machines <count> sha256 <hash>` with the
 number of machines and the sha256 of their sorted list (one machine per line), followed by one such line per stage
@@ -96,13 +97,21 @@ write a file whose text differs from the manifest, and `scripts/check_sources.py
 `scripts/gen_bouncers.py locate <tm>` prints the file and lemma of a machine.
 
 `scripts/make_bouncer_certs.py` built this directory from the result tree of the bouncer run (`--mode s3` for stage 1,
-`--mode s4` for stage 2; it requires that every certificate's lemma was compiled successfully in that run and copies
+`--mode s4` for stage 2, `--mode s5` for stage 3; it requires that every certificate's lemma was compiled successfully in that run and copies
 the lines unchanged).
 
 **Stage 2.** Stage 2 ran `bouncer7` again on the machines of each slice that stage 1 left `UNDECIDED` with at least
 5,000 tape records and at most 200 bouncer candidates (2,419,091 machines), with a budget of 10^9 steps and 2^20
 cells and at most 100 candidates per machine. Its certificates have the same format and are checked by the same
 lemma form; no stage-2 machine also has a stage-1 certificate.
+
+**Stage 3 (run C2).** Run C2 ran `bpf` and `bouncer7` (`tools/bouncers/run_shard.sh s5`) on the 11,491,770 machines
+that were left after the bouncer stages 1 and 2, the CTL stages and the halters, cut into 9,000 stride slices
+`c0000` ... `c8999` (`tools/bouncers/make_shards.py --nshard 9000 --prefix c`), with a budget of 10^10 steps and
+2^22 cells, records up to 8 GiB and at most 1000 candidates per machine. Its certificates carry the prefix
+parameters (`bouncer7 --pf`) and are proven with `verify_bouncer_pf72i_correct`. `certs/bouncers/c2_NN.certs.gz`
+(`c2_00` ... `c2_89`) holds the lines of the slices `cNN00` ... `cNN99`, slice by slice in the decider's order; a
+group without any proven machine has no file. No stage-3 machine has a stage-1 or stage-2 certificate.
 
 ## CTL certificates (`certs/ctl/`)
 

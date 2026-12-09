@@ -43,11 +43,14 @@ cells left / right of the head and k single steps, which is n0 steps when the pa
 and every file ends with  Definition ALL := (nh_1, ..., nh_k). Print Assumptions ALL.
 The certificate values are hints only: a wrong value makes Qed fail and can never produce a false lemma.
 
-Stages: the bouncer run had two stages. Stage 1 shards are s0000 ... s0999; stage 2 (the machines of slice sNNNN
-that stage 1 left undecided, run again with larger decider limits) are s0000_s2 ... s0999_s2. A stage-2 shard
-exists only if stage 2 decided at least one machine of that slice. The manifest states the count and set sha256 of
-every stage (`# stage <k> machines <n> sha256 <h>`) besides that of all bouncer machines; a machine may have only
-one bouncer certificate in the whole directory.
+Stages: the bouncer run had two stages, and run C2 adds a third. Stage 1 shards are s0000 ... s0999; stage 2 (the
+machines of slice sNNNN that stage 1 left undecided, run again with larger decider limits) are s0000_s2 ...
+s0999_s2. A stage-2 shard exists only if stage 2 decided at least one machine of that slice. Stage 3 is run C2
+(tools/bouncers/run_shard.sh s5: the machines left after the CTL stages, with the larger "L1" decider limits); its
+certificates always carry the prefix parameters (BouncersPF), and its shards are c2_00 ... c2_89, shard c2_NN
+holding the certificates of the run shards cNN00 ... cNN99 in that order (scripts/make_bouncer_certs.py --mode s5).
+The manifest states the count and set sha256 of every stage (`# stage <k> machines <n> sha256 <h>`) besides that of
+all bouncer machines; a machine may have only one bouncer certificate in the whole directory.
 
 Packing (deterministic, depends only on the certificate lines): per shard, the machines are sorted by estimated
 Qed time and then by TM; files are filled in this order and closed when the estimate reaches TARGET_S[stage]
@@ -57,11 +60,12 @@ one core, Coq 8.20.1, the same unit as scripts/gen_bitpack.py) is
 (with the prefix parameters: EST_LEMMA_PF + n0 * EST_N0_PF + n1 * EST_N1; the chunked prefix runs about 2e8 steps/s
 after building its tables in about 0.1 s).
 (Stage-2 certificates take about 20 times as long to check, about 40 s per lemma on the reference machine, so their
-files are larger: TARGET_S is 300 s for stage 2.)
+files are larger: TARGET_S is 300 s for stage 2. Stage-3 lemmas take a few seconds to about 20 minutes, mostly in
+the n1 part; TARGET_S is 600 s, so the heaviest lemmas end up in files of one or a few lemmas.)
 """
 import argparse, gzip, hashlib, os, re, sys
 
-TARGET_S = {1: 60.0, 2: 300.0}
+TARGET_S = {1: 60.0, 2: 300.0, 3: 600.0}
 MAX_PER_FILE = 100
 FILE_S = 1.0
 EST_LEMMA = 0.06
@@ -70,7 +74,7 @@ EST_N1 = 2.8e-7
 EST_LEMMA_PF = 0.16
 EST_N0_PF = 5e-9
 
-SHARDRE = re.compile(r'^s\d{4}(?:_s2)?$')
+SHARDRE = re.compile(r'^(?:s\d{4}(?:_s2)?|c2_\d{2})$')
 TMRE = r'(?:[01][LR][A-G]|---){2}(?:_(?:[01][LR][A-G]|---){2}){6}'
 PAIRS = r'\[(?:\(\d+, \d+\)(?:; \(\d+, \d+\))*)?\]'     # may be empty (stage 2 has a few `[]` shift lists)
 CERTRE = re.compile(r'^(' + TMRE + r') ([LR]) (0|[1-9]\d*) (0|[1-9]\d*) (' + PAIRS + r') (' + PAIRS + r')$')
@@ -105,7 +109,9 @@ def is_pf(c):
 
 
 def stage(shard):
-    """1 for a stage-1 shard sNNNN, 2 for a stage-2 shard sNNNN_s2"""
+    """1 for a stage-1 shard sNNNN, 2 for a stage-2 shard sNNNN_s2, 3 for a stage-3 (run C2) shard c2_NN"""
+    if shard.startswith('c2_'):
+        return 3
     return 2 if shard.endswith('_s2') else 1
 
 
@@ -201,6 +207,9 @@ def read_shard(root, shard, bad):
             bad.append('certs/bouncers/%s.certs.gz:%d: malformed certificate line' % (shard, ln)); continue
         if NUMRE.search(m.group(len(m.groups()) - 1) + m.group(len(m.groups()))):
             bad.append('certs/bouncers/%s.certs.gz:%d: number with a leading zero' % (shard, ln)); continue
+        if stage(shard) == 3 and not is_pf(m.groups()):
+            bad.append('certs/bouncers/%s.certs.gz:%d: stage-3 certificate without the prefix parameters'
+                       % (shard, ln)); continue
         if out and is_pf(out[0]) != is_pf(m.groups()):
             bad.append('certs/bouncers/%s.certs.gz:%d: lines with and without the prefix parameters in one shard'
                        % (shard, ln)); continue

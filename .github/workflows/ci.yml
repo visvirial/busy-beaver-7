@@ -9,7 +9,7 @@
 #   - a small pseudo-random sample of lemmas of both kinds (seeded by the commit SHA) compiled and checked with
 #     check_log.py, including two stage-1 bouncer certificates checked with the chunked-prefix checker (BouncersPF)
 #     and, once certs/ctl/, certs/rrba/ and certs/halt/ exist, CTL, RRBA and halting lemmas (two short halters and one
-#     longer one)
+#     longer one), and, once certs/bouncers/ has stage-3 (run C2) files, one stage-3 certificate
 #   - the bouncer decider tools (tools/bouncers/: bpf, certsim, bouncer7 with the pinned nightly Rust) built and run on
 #     a few machines of both stages of the bouncer run, against the rows and certificates of the run
 # The RRBA runner (tools/rrba/) is built and tested by rrba-tools.yml, only when it or the RRBA files change.
@@ -74,7 +74,7 @@ jobs:
           python3 scripts/ci/sample.py "$SEED" _build/ci/ci_sample.v --lemmas 3 \
             --bouncer-out _build/ci/ci_sample_bouncers.v --bouncer-lemmas 2 --bouncer-s2-lemmas 1 \
             --ctl-out _build/ci/ci_sample_ctl.v --ctl-lemmas 2 \
-            --bouncer-pf-out _build/ci/ci_sample_bouncers_pf.v --bouncer-pf-lemmas 2 \
+            --bouncer-pf-out _build/ci/ci_sample_bouncers_pf.v --bouncer-pf-lemmas 2 --bouncer-s3-lemmas 1 \
             --rrba-out _build/ci/ci_sample_rrba.v --rrba-lemmas 2 \
             --halt-out _build/ci/ci_sample_halt.v --halt-lemmas 2 --halt-long-lemmas 1 --halt-max-cost 30
           files=(_build/ci/ci_sample.v _build/ci/ci_sample_bouncers.v _build/ci/ci_sample_bouncers_pf.v)

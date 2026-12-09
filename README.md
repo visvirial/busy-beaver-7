@@ -294,8 +294,8 @@ coq/framework/   BB72.v, Individual72.v, TC72.v: 7-state instantiation of busyco
                  (see coq/framework/README.md)
 coq/proofs/      <shard>/<shard>_B<nnnn>.v, proof files rendered from certs/ (see coq/proofs/README.md)
 certs/           <shard>.tsv, one row per proven machine: gpulin certificate + Coq budget (see certs/README.md)
-certs/bouncers/  <shard>.certs.gz (stage 1) and <shard>_s2.certs.gz (stage 2), one bouncer certificate per proven
-                 machine; files.tsv, the manifest of the
+certs/bouncers/  <shard>.certs.gz (stage 1), <shard>_s2.certs.gz (stage 2) and c2_NN.certs.gz (stage 3 = run C2,
+                 chunked-prefix checker), one bouncer certificate per proven machine; files.tsv, the manifest of the
                  bouncer proof files (rendered into _build/bouncers/<shard>/<shard>_X<nnnn>.v, not committed)
 certs/ctl/       <shard>.certs.gz, one CTL certificate per proven machine (shard aNNN = stage A chunks
                  c(10*NNN) ... c(10*NNN+9), bNNN, cNNN and dNNN = stage B, C and D chunks likewise); files.tsv, the manifest of the CTL proof files (rendered into
@@ -527,12 +527,19 @@ tools/bouncers/make_shards.py residual.txt shards                               
 tools/bouncers/run_shard.sh s3 shards/s0000.txt results/s0000/s3                    # stage 1, every shard
 tools/bouncers/run_shard.sh s4 results/s0000/s3/s4in.txt results/s0000/s4          # stage 2, every shard
 scripts/make_bouncer_certs.py results --mode s3 && scripts/gen_bouncers.py manifest
+# stage 3 (run C2), on the machines left after the CTL stages (c0000 ... c8999)
+tools/bouncers/make_shards.py residual_after_D.txt.gz c2shards --nshard 9000 --prefix c
+tools/bouncers/run_shard.sh s5 c2shards/c0000.txt c2results/c0000/s5               # every shard
+scripts/make_bouncer_certs.py c2results --mode s5 && scripts/gen_bouncers.py manifest
 ```
 
 Stage 1: `bpf --first` and `bouncer7` with `--time-limit 100000000 --space-limit 262144 --max-record-mb 512`, Coq
 files of 30 lemmas. Stage 2 (stage-1 `UNDECIDED` machines with at least 5,000 records and at most 200 candidates):
 `--time-limit 1000000000 --space-limit 1048576 --max-record-mb 2048`, `bouncer7 --max-candidates 100`, Coq files
-of 10 lemmas. Details, expected sha256 values and the provenance of each file: tools/bouncers/README.md.
+of 10 lemmas. Stage 3 (run C2): `--time-limit 10000000000 --space-limit 4194304 --max-record-mb 8192`,
+`bouncer7 --max-candidates 1000 --pf`, Coq files of 4 lemmas with the chunked-prefix checker (`BouncersPF`); its
+certificates go to `certs/bouncers/c2_NN.certs.gz` (slices `cNN00` ... `cNN99`). Details, expected sha256 values and
+the provenance of each file: tools/bouncers/README.md.
 
 ## Credits and license
 
