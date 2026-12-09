@@ -135,6 +135,18 @@ values (`d`, `n0`, `n1`, `split`, `shifts`) are hints, a wrong one makes `Qed` f
 the certificate's lists. Each file ends with `Definition ALL := (nh_1, ..., nh_k). Print Assumptions ALL.`, which
 covers every lemma of the file.
 
+A shard whose certificate lines also carry the parameters `m k nl nr` of the chunked n0 prefix (written by
+`bouncer7 --certs ... --pf`; none of the committed shards has them yet) is rendered with the checker of
+`coq/framework/BouncersPF.v` instead: the file imports `BouncersPF` in place of `BouncersT72I` and each proof line is
+
+```coq
+Proof. apply (verify_bouncer_pf72i_correct _ (L|R) m%N k%N nl%N nr%N n1%N sp_<i> sh_<i>). vm_cast_no_check (eq_refl true). Time Qed.
+```
+
+with the same statement. `verify_bouncer_pf72i_correct` is proven in `coq/framework/BouncersPF.v` for all values of
+`m`, `k`, `nl`, `nr` (they only say how the concrete prefix is computed: `m` chunk macro steps, a conversion to a tape
+with `nl`/`nr` cells left/right of the head, `k` single steps), so they are hints as well.
+
 ### CTL machines
 
 For every machine `M` in `certs/ctl/`, the CTL proof file rendered by `scripts/gen_ctl.py` contains
@@ -195,7 +207,8 @@ i.e. `Eqdep.Eq_rect_eq.eq_rect_eq`; the repository therefore uses `CTL.v` of the
 which proves the same lemmas without it, see coq/framework/README.md.)
 No other axiom (in particular no `Admitted`, no classical axioms) appears. The bouncer files allow **no** assumption
 at all: their `Print Assumptions ALL` must print `Closed under the global context`. `scripts/build.sh` enforces this
-on every block (`scripts/check_log.py`).
+on every block (`scripts/check_log.py`), for both bouncer checkers; CI also checks that `Print Assumptions` of
+`verify_bouncer_t72i_correct` and `verify_bouncer_pf72i_correct` is closed (`scripts/ci/check_assumptions.sh`).
 
 ## Layout
 
@@ -203,6 +216,7 @@ on every block (`scripts/check_log.py`).
 coq/framework/   BB72.v, Individual72.v, TC72.v: 7-state instantiation of busycoq;
                  Chunk.v, BP.v, BPTC.v: the bitpack checker;
                  BouncersVM.v, BouncersVM72.v, BouncersVMT72.v, BouncersT72I.v: the bouncer checker;
+                 ChunkRun.v, BouncersPF.v: the bouncer checker with the chunked n0 prefix;
                  CTL.v (busycoq 4075252, unchanged), CTL72.v: busycoq's CTL deciders for 7 states
                  (see coq/framework/README.md)
 coq/proofs/      <shard>/<shard>_B<nnnn>.v, proof files rendered from certs/ (see coq/proofs/README.md)

@@ -22,6 +22,10 @@ grammar: the leading comment, exactly the three import lines of gen_bouncers.py,
     Proof. apply (verify_bouncer_t72i_correct _ <L|R> <n0>%N <n1>%N sp_<i> sh_<i>). vm_cast_no_check (eq_refl true). Time Qed.
 (a list may be empty: []%N) and finally  Definition ALL := (nh_1, ..., nh_k). Print Assumptions ALL.  Their log
 must contain exactly one assumptions block, 'Closed under the global context' (no axiom at all is allowed for the bouncer checker).
+Bouncer proof files with the chunked n0 prefix (recognized by the import of BouncersPF) have the same grammar with the
+import  From BusyCoq Require Import BouncersPF.  instead of BouncersT72I and the proof line
+    Proof. apply (verify_bouncer_pf72i_correct _ <L|R> <m>%N <k>%N <nl>%N <nr>%N <n1>%N sp_<i> sh_<i>). vm_cast_no_check (eq_refl true). Time Qed.
+and the same log requirement (exactly one block, 'Closed under the global context').
 CTL proof files (rendered by scripts/gen_ctl.py; recognized by the import of CTL72) have the grammar: the leading
 comment, exactly the import line of gen_ctl.py, then for i = 1, 2, ... the two lines
     Lemma nh_<i>: ~halts (TM_from_str "<7-state TM>") c0.
@@ -61,6 +65,9 @@ B_DEF = re.compile(r'^Definition (sp|sh)_(\d+) : list \(N \* N\) := ' + PAIRS + 
 B_LEMMA = re.compile(r'^Lemma nh_(\d+): ~halts \(TM_from_str "(' + TM + r')"\) c0\.$')
 B_PROOF = re.compile(r'^Proof\. apply \(verify_bouncer_t72i_correct _ [LR] \d+%N \d+%N sp_(\d+) sh_(\d+)\)\. '
                      r'vm_cast_no_check \(eq_refl true\)\. Time Qed\.$')
+B_PF_IMPORTS = ['From BusyCoq Require Import BouncersPF.'] + B_IMPORTS[1:]
+B_PF_PROOF = re.compile(r'^Proof\. apply \(verify_bouncer_pf72i_correct _ [LR] (?:\d+%N ){5}sp_(\d+) sh_(\d+)\)\. '
+                        r'vm_cast_no_check \(eq_refl true\)\. Time Qed\.$')
 
 
 def leading_comment(lines, bad):
@@ -76,10 +83,11 @@ def leading_comment(lines, bad):
     return i
 
 
-def bouncer_source(lines, bad):
-    """grammar of a gen_bouncers.py file; returns the lemma names"""
+def bouncer_source(lines, bad, pf=False):
+    """grammar of a gen_bouncers.py file (pf: with the chunked-prefix checker BouncersPF); returns the lemma names"""
+    imports, proof_re = (B_PF_IMPORTS, B_PF_PROOF) if pf else (B_IMPORTS, B_PROOF)
     i = leading_comment(lines, bad)
-    if lines[i:i + 3] != B_IMPORTS:
+    if lines[i:i + 3] != imports:
         bad.append('line %d: the imports are not those of scripts/gen_bouncers.py' % (i + 1))
         return []
     i += 3
@@ -87,7 +95,7 @@ def bouncer_source(lines, bad):
     while i + 3 < len(lines) and lines[i].startswith('Definition sp_'):
         k = len(names) + 1
         d1, d2, lm, pf = (B_DEF.match(lines[i]), B_DEF.match(lines[i + 1]), B_LEMMA.match(lines[i + 2]),
-                          B_PROOF.match(lines[i + 3]))
+                          proof_re.match(lines[i + 3]))
         if not (d1 and d2 and lm and pf) or (d1.group(1), d2.group(1)) != ('sp', 'sh') or \
                 {d1.group(2), d2.group(2), lm.group(1), pf.group(1), pf.group(2)} != {str(k)}:
             bad.append('line %d: lemma %d is not of the generated four-line form' % (i + 1, k))
@@ -133,7 +141,8 @@ def main():
     if FORBID.search(src.replace('Print Assumptions', '')):
         bad.append('forbidden token in source: %r' % FORBID.search(src.replace('Print Assumptions', '')).group(0))
     lines = src.split('\n')
-    bouncer = 'From BusyCoq Require Import BouncersT72I.' in lines
+    bouncer_pf = 'From BusyCoq Require Import BouncersPF.' in lines
+    bouncer = 'From BusyCoq Require Import BouncersT72I.' in lines or bouncer_pf
     ctl = C_IMPORTS[0] in lines
     names = []
     for i, L in enumerate([] if (bouncer or ctl) else lines):
@@ -155,7 +164,7 @@ def main():
     # line grammar: nothing but the leading comment, imports, lemma triples and the final ALL
     i = leading_comment(lines, bad)
     if bouncer:
-        names = bouncer_source(lines, bad)
+        names = bouncer_source(lines, bad, bouncer_pf)
         i = len(lines)
     elif ctl:
         names = ctl_source(lines, bad)

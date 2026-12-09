@@ -73,6 +73,17 @@ Each line becomes one lemma `~halts (TM_from_str "<tm>") c0` proven with
 `verify_bouncer_t72i_correct _ <dir> <n0> <n1> <split> <shifts>` (coq/framework/README.md). All values are hints: a
 wrong one makes `Qed` fail.
 
+Certificates may also have the form written by `bouncer7 --certs ... --pf` (tools/bouncers/README.md), with the four
+parameters of the chunked n0 prefix after `n1`:
+
+```
+<tm> <dir> <n0> <n1> <m> <k> <nl> <nr> [(w, r); ...] [(k, n); ...]
+```
+
+Such a line is proven with `verify_bouncer_pf72i_correct _ <dir> <m> <k> <nl> <nr> <n1> <split> <shifts>`
+(coq/framework/BouncersPF.v; `n0` is then informational). All lines of one shard must have the same form; none of the
+committed shards uses this form yet.
+
 The proof files are not committed. `scripts/gen_bouncers.py render` writes them to `_build/bouncers/<shard>/` (about
 2.2 GB of text; `scripts/build.sh` does this automatically); the packing into files (sorted by estimated Qed time,
 files of about 60 s on the reference machine, at most 100 lemmas) is a deterministic function of the certificate

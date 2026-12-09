@@ -81,7 +81,7 @@ while [ ${#todo[@]} -gt 0 ]; do
 done
 # CTL.v is busycoq's verify/CTL.v of commit 4075252 (a descendant of the pin that removes the axiom inj_pair2 from
 # CTL.v and changes nothing else); it is vendored as a framework file, so it must not be in the busycoq closure above
-FRAMEWORK=(BB72 Individual72 TC72 Chunk BP BPTC BouncersVM BouncersVM72 BouncersVMT72 BouncersT72I CTL CTL72)
+FRAMEWORK=(BB72 Individual72 TC72 Chunk BP BPTC BouncersVM BouncersVM72 BouncersVMT72 BouncersT72I ChunkRun BouncersPF CTL CTL72)
 # Chunk.v is generated; the committed file must be exactly the generator's output
 python3 "$ROOT/tools/gen_chunk.py" 10 "$NEW/Chunk.gen" || die "tools/gen_chunk.py failed"
 cmp -s "$NEW/Chunk.gen" "$ROOT/coq/framework/Chunk.v" || die "coq/framework/Chunk.v differs from tools/gen_chunk.py 10"

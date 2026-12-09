@@ -21,9 +21,15 @@
 //!   --certs FILE        also write one certificate line per DECIDED machine:
 //!                       `tm dir n0 n1 [(w,r);...] [(k,n);...]`, i.e. the
 //!                       arguments of Coq `verify_bouncer tm dir n0 n1 split shifts`
+//!   --pf                with --certs: insert the four parameters `m k nl nr` of the
+//!                       chunked n0 prefix after n1 (`tm dir n0 n1 m k nl nr [..] [..]`),
+//!                       the arguments of Coq `verify_bouncer_pf72` (coq/framework/
+//!                       BouncersPF.v); computed by a separate simulation of n0 steps
+//!                       of each DECIDED machine (src/pf.rs)
 //!   --upstream          shorthand for the upstream limits (1024 / 250000)
 
 mod bouncers;
+mod pf;
 mod turing;
 
 use bouncers::{decide_bouncer, Cert, FailReason, Params, Stats};
@@ -76,7 +82,7 @@ fn tsv_pairs<A: std::fmt::Display, B: std::fmt::Display>(it: impl Iterator<Item 
     }
 }
 
-fn row(tm: &str, res: &Result<Cert, FailReason>, stats: &Stats, secs: f64) -> (String, Option<String>) {
+fn row(tm: &str, res: &Result<Cert, FailReason>, stats: &Stats, secs: f64, pfp: bool) -> (String, Option<String>) {
     let common = format!(
         "{}\t{}\t{}\t{}\t{:.6}",
         stats.records, stats.sim_steps, stats.candidates, stats.split_ok, secs
@@ -98,8 +104,19 @@ fn row(tm: &str, res: &Result<Cert, FailReason>, stats: &Stats, secs: f64) -> (S
                 c.shift_rules.len(),
                 c.meta.cycle_base_steps,
             );
+            let pfs = if pfp {
+                let d = c.dir.to_string().chars().next().unwrap_or('L');
+                match pf::pf_params(tm, d, c.run_steps) {
+                    Some((m, k, nl, nr)) => format!(" {m} {k} {nl} {nr}"),
+                    // cannot happen for a DECIDED machine (it runs n0 steps without halting);
+                    // a malformed line makes the certificate parsers reject it loudly
+                    None => " ? ? ? ?".to_string(),
+                }
+            } else {
+                String::new()
+            };
             let cert = format!(
-                "{tm} {} {} {} {} {}",
+                "{tm} {} {} {}{pfs} {} {}",
                 c.dir,
                 c.run_steps,
                 c.cycle_steps,
@@ -118,12 +135,13 @@ fn row(tm: &str, res: &Result<Cert, FailReason>, stats: &Stats, secs: f64) -> (S
     }
 }
 
-fn process(line: &str, params: &Params) -> (String, Option<String>) {
+fn process(line: &str, params: &Params, pfp: bool) -> (String, Option<String>) {
     let t0 = Instant::now();
     match line.parse::<TM>() {
         Ok(tm) => {
             let (res, stats) = decide_bouncer(&tm, params);
-            row(line, &res, &stats, t0.elapsed().as_secs_f64())
+            let secs = t0.elapsed().as_secs_f64(); // decider time only (time_s column unchanged by --pf)
+            row(line, &res, &stats, secs, pfp)
         }
         Err(e) => (
             format!("{line}\tERROR\t-\t-\t-\t-\t-\tParse({e})\t-\t-\t-\t-\t-\t-\t-\t0\t0\t0\t0\t0"),
@@ -142,7 +160,7 @@ fn param_str(p: &Params) -> String {
 fn usage() -> ! {
     eprintln!(
         "usage: bouncer7 [--time-limit N] [--space-limit N] [--cycle-limit N] \
-         [--max-candidates N] [--threads N] [--triples first|last|both] [--split greedy|dp|both] [--cycle-factor X] [--max-record-mb N] [--certs FILE] [--upstream] INPUT [OUTPUT.tsv]"
+         [--max-candidates N] [--threads N] [--triples first|last|both] [--split greedy|dp|both] [--cycle-factor X] [--max-record-mb N] [--certs FILE] [--pf] [--upstream] INPUT [OUTPUT.tsv]"
     );
     std::process::exit(64)
 }
@@ -152,6 +170,7 @@ fn main() -> io::Result<()> {
     let mut cycle_limit: Option<u64> = None;
     let mut threads = 1usize;
     let mut certs_path: Option<String> = None;
+    let mut pfp = false;
     let mut pos: Vec<String> = vec![];
 
     let mut args = std::env::args().skip(1);
@@ -195,6 +214,7 @@ fn main() -> io::Result<()> {
                 }
             }
             "--certs" => certs_path = Some(args.next().unwrap_or_else(|| usage())),
+            "--pf" => pfp = true,
             "-h" | "--help" => usage(),
             s if s.starts_with("--") => usage(),
             _ => pos.push(a),
@@ -255,7 +275,7 @@ fn main() -> io::Result<()> {
                     if i >= chunk.len() {
                         break;
                     }
-                    let r = process(&chunk[i], &params);
+                    let r = process(&chunk[i], &params, pfp);
                     *results[i].lock().unwrap() = Some(r);
                 });
             }

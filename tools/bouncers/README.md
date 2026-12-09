@@ -11,14 +11,15 @@ every certificate is checked in Coq by `verify_bouncer_t72i_correct` (`coq/frame
 
 | file | role |
 |---|---|
-| `bouncer7/` | Rust crate: 7-state port of meithecatte's bouncer decider (`beaver/src/decider/bouncers.rs` in busycoq) with a batch CLI; writes one certificate line `tm dir n0 n1 [(w, r); ...] [(k, n); ...]` per decided machine (`--certs`) |
+| `bouncer7/` | Rust crate: 7-state port of meithecatte's bouncer decider (`beaver/src/decider/bouncers.rs` in busycoq) with a batch CLI; writes one certificate line `tm dir n0 n1 [(w, r); ...] [(k, n); ...]` per decided machine (`--certs`); with `--pf` the line also carries the parameters of the chunked-prefix checker, `tm dir n0 n1 m k nl nr [...] [...]` (`src/pf.rs`) |
+| `pfparams.c` | inserts the chunked-prefix parameters `m k nl nr` into existing certificate lines (`pfparams CERTS [OUT]`; a plain simulation of `n0` steps, the same rules as `bouncer7 --pf`; about 3.5e8 steps/s) |
 | `bouncer7/split_bits.patch` | the change from the plain port to the version used in the run (already applied in `bouncer7/src/`): bit-packed record tapes and an exactly equivalent bit-parallel `split_tapes`; `BOUNCER7_SLOWSPLIT=1` selects the original code at run time |
 | `bpf.c` | exact prefilter: reproduces `bouncer7`'s record detection and candidate enumeration (`find_progressions`) without tape copies and without `split`; with `--first` it stops at the first candidate. `bouncer7` can only decide a machine that has a candidate, so dropping the machines with none loses nothing |
 | `certsim.c` | independent plain simulator (no code shared with `bouncer7` or busycoq) that replays a certificate: no halt within the step budget, the head at the edge reading a blank after `n0` steps, and the tape matching the split pattern again with growing repetition counts |
-| `bbatch.py` | Coq batches: `gen` renders the lemmas of a certificate file (checker `t72i`), `run` compiles them (splitting a failing file down to the failing lemma), `check` re-renders every lemma from the certificates and checks the logs (`Closed under the global context`) and that every proven machine is a line of the input |
+| `bbatch.py` | Coq batches: `gen` renders the lemmas of a certificate file (checker `t72i`, or `pf` for certificates with the prefix parameters; list literals longer than 1,500 pairs are split), `run` compiles them (splitting a failing file down to the failing lemma), `check` re-renders every lemma from the certificates and checks the logs (`Closed under the global context`) and that every proven machine is a line of the input |
 | `make_shards.py` | the stride split of the input list into shards `s0000` ... `s0999` |
 | `run_shard.sh` | one shard: `bpf --first` -> `bouncer7` -> `bbatch.py` gen/run/check -> spot check of the prefilter -> `certsim` sample -> (stage 1) input list of stage 2 |
-| `build.sh` | builds `bpf`, `certsim`, `bouncer7` (and with `--static` the static `bpf.static`, `certsim.static`) into `bin/` |
+| `build.sh` | builds `bpf`, `certsim`, `pfparams`, `bouncer7` (and with `--static` the static `bpf.static`, `certsim.static`) into `bin/` |
 | `test/run_test.sh` | regression test on 14 machines of shard `s0000` (both stages) against the rows of the run; run by CI |
 
 ## Building
@@ -159,3 +160,24 @@ column except the time and every certificate equal to the plain port). `bpf` was
   `bbatch.py` and the scripts were written for this project and are under the repository's MIT license.
 - The crate's dependencies (`array-init`, `bumpalo`, `enum-map`, `itertools`, at the versions of `Cargo.lock`)
   are downloaded by cargo from crates.io and are not included here.
+
+## Certificates for the chunked-prefix checker (`--pf`, `pfparams`)
+
+`coq/framework/BouncersPF.v` (`verify_bouncer_pf72i_correct`) checks a bouncer certificate with a concrete prefix
+that is 25 to 30 times faster than that of `verify_bouncer_t72i_correct` (coq/framework/README.md). It needs four
+more numbers per certificate: running `n0` steps from the blank tape (the mirrored machine for direction `R`) with
+the tape cut into chunks of 10 cells (chunk 0 = cells 0 ... 9, the head starts on cell 0),
+
+- `m`: the number of times the head moves into another chunk within the first `n0` steps,
+- `k`: `n0` minus the step of the `m`-th such move,
+- `nl`, `nr`: head position minus leftmost visited cell, resp. rightmost visited cell minus head position, right
+  after the `m`-th move.
+
+`bouncer7 --certs FILE --pf` writes them after `n1` (`tm dir n0 n1 m k nl nr [...] [...]`), computed by a separate
+simulation of `n0` steps of each decided machine after the decider has finished (`src/pf.rs`; the TSV output, the
+decision and the plain certificate fields are unchanged, the `time_s` column does not include it).
+`pfparams CERTS [OUT]` adds them to existing certificate lines. The values are hints: Coq accepts the lemma for any
+values, but only the right ones reproduce the tape of the original checker, so wrong ones make `Qed` fail.
+`test/run_test.sh` checks that `bouncer7 --pf` writes the plain certificates with the parameters inserted and that
+`pfparams` computes the same parameters; `scripts/gen_bouncers.py` and `bbatch.py --checker pf` render such lines
+with the `BouncersPF` checker, and `scripts/gen_bouncers.py` also has a (slow) Python version, `pf_params`, used by CI.

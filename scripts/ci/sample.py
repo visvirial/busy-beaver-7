@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """sample.py SEED OUT.v [--lemmas 3] [--max-cost 5] [--bouncer-out B.v] [--bouncer-lemmas 2]
-                [--bouncer-s2-lemmas 0] [--s2-max-cost 20] [--ctl-out C.v] [--ctl-lemmas 2]:
+                [--bouncer-s2-lemmas 0] [--s2-max-cost 20] [--ctl-out C.v] [--ctl-lemmas 2]
+                [--bouncer-pf-out P.v] [--bouncer-pf-lemmas 2] [--pf-max-n0 3000000]:
 write proof files with a pseudo-random sample of lemmas.
 
 The lemmas are drawn (random.Random(SEED)) from all certificate rows (certs/*.tsv) whose estimated Qed time on the
@@ -10,7 +11,10 @@ scripts/gen_bitpack.py exactly like the repository files, so scripts/check_log.p
 scripts/gen_bouncers.py est at most --max-cost) and --bouncer-s2-lemmas more from the stage-2 files
 certs/bouncers/*_s2.certs.gz (estimate at most --s2-max-cost; their lemmas take 10 s or more), rendered by
 scripts/gen_bouncers.py. With --ctl-out, a third file is written with --ctl-lemmas machines drawn from
-certs/ctl/ (estimate scripts/gen_ctl.py est at most --max-cost), rendered by scripts/gen_ctl.py. Used by
+certs/ctl/ (estimate scripts/gen_ctl.py est at most --max-cost), rendered by scripts/gen_ctl.py. With
+--bouncer-pf-out, a fourth file checks --bouncer-pf-lemmas stage-1 bouncer certificates (n0 at most --pf-max-n0)
+with the chunked-prefix checker (coq/framework/BouncersPF.v): their prefix parameters m k nl nr are computed here by
+gen_bouncers.pf_params (an independent Python simulation) and the file is rendered by scripts/gen_bouncers.py. Used by
 .github/workflows/ci.yml as a quick smoke test of the toolchain; the full check of every file is
 .github/workflows/verify.yml."""
 import argparse, os, random, sys
@@ -27,6 +31,8 @@ ap.add_argument('--lemmas', type=int, default=3); ap.add_argument('--max-cost', 
 ap.add_argument('--bouncer-out'); ap.add_argument('--bouncer-lemmas', type=int, default=2)
 ap.add_argument('--bouncer-s2-lemmas', type=int, default=0); ap.add_argument('--s2-max-cost', type=float, default=20.0)
 ap.add_argument('--ctl-out'); ap.add_argument('--ctl-lemmas', type=int, default=2)
+ap.add_argument('--bouncer-pf-out'); ap.add_argument('--bouncer-pf-lemmas', type=int, default=2)
+ap.add_argument('--pf-max-n0', type=int, default=3000000)
 a = ap.parse_args()
 bad = []
 shards, _ = gen_bitpack.read_certs(ROOT, bad)
@@ -87,3 +93,28 @@ if a.ctl_out:
     if cpick:
         os.makedirs(os.path.dirname(os.path.abspath(a.ctl_out)), exist_ok=True)
         open(a.ctl_out, 'w').write(gen_ctl.render('a sample of certs/ctl/ (scripts/ci/sample.py)', cpick))
+if a.bouncer_pf_out:
+    bs = [s for s in gen_bouncers.shards(ROOT) if gen_bouncers.stage(s) == 1]
+    if not bs:
+        sys.exit('sample.py: no stage-1 bouncer certificates')
+    ppick = []
+    for _ in range(100 * a.bouncer_pf_lemmas):        # two-stage draw (shard, then machine), as above
+        if len(ppick) >= a.bouncer_pf_lemmas:
+            break
+        s = rnd.choice(bs)
+        certs = gen_bouncers.read_shard(ROOT, s, bad)
+        if bad:
+            sys.exit('sample.py: invalid bouncer certificates: %s' % bad[0])
+        c = rnd.choice(certs)
+        if gen_bouncers.is_pf(c) or int(c[2]) > a.pf_max_n0 or any(p[0] == c[0] for p in ppick):
+            continue
+        prm = gen_bouncers.pf_params(c[0], c[1], int(c[2]))
+        if prm is None:
+            sys.exit('sample.py: %s halts within n0 steps' % c[0])
+        cp = tuple(c[:4]) + tuple(str(x) for x in prm) + tuple(c[4:])
+        ppick.append(cp)
+        print('sample: %s BOUNCER-PF %s dir=%s n0=%s n1=%s m=%d k=%d nl=%d nr=%d est=%.2fs'
+              % ((s, c[0], c[1], c[2], c[3]) + prm + (gen_bouncers.est(cp),)))
+    os.makedirs(os.path.dirname(os.path.abspath(a.bouncer_pf_out)), exist_ok=True)
+    open(a.bouncer_pf_out, 'w').write(
+        gen_bouncers.render('a sample of certs/bouncers/ with prefix parameters (scripts/ci/sample.py)', ppick))
