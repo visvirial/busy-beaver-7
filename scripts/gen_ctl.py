@@ -72,7 +72,10 @@ EST_T = {'CPS_LRU_FAR': 1e-6, 'RWL_mod_FAR': 1e-6, 'CPS_LRU': 1e-6, 'RWL_mod': 1
 # unit of maxT than stage A: its Coq check measured 24.8 s per lemma on average (86,366 lemmas, max 242 s; retries
 # at maxT 2e7 119 s), and a file of 40 such lemmas needed 2.7 GB of RAM. 1.2e-5 s per unit of maxT gives ~25 s per
 # lemma, i.e. files of about 4-5 lemmas (~1.1 GB).
-EST_T_STAGE = {'b': {'CPS_LRU_FAR': 1.2e-5, 'RWL_mod_FAR': 1.2e-5}}
+# Stage C (RNGS_mod_QSym_FAR only, certificates maxT 2e6, retries 2e7 / 2e8): its Coq check measured 9.8 s per
+# lemma on average at maxT 2e6 (169,498 lemmas, max 264 s), 134 s at 2e7 (max 676 s) and 690 s at 2e8 (max
+# 1,440 s), so 4e-6 s per unit of maxT (~9 s per lemma): files of at most 13 lemmas, median about 110 s.
+EST_T_STAGE = {'b': {'CPS_LRU_FAR': 1.2e-5, 'RWL_mod_FAR': 1.2e-5}, 'c': {'RNGS_mod_QSym_FAR': 4e-6}}
 ARITY = {'CPS_LRU_FAR': 8, 'RWL_mod_FAR': 8, 'CPS_LRU': 9, 'RWL_mod': 9, 'RNGS_mod_QSym_FAR': 10}
 MAXT_POS = {'CPS_LRU_FAR': 0, 'RWL_mod_FAR': 0, 'CPS_LRU': 1, 'RWL_mod': 1, 'RNGS_mod_QSym_FAR': 0}   # index of maxT among the numbers
 
@@ -319,7 +322,7 @@ def check_provenance(root, per, bad):
         for ln, l in enumerate(lines[1:-1], 2):
             x = l.split('\t')
             ok = (len(x) == 4 and re.fullmatch(TMRE, x[0]) and re.fullmatch(r'c\d{4}', x[1])
-                  and re.fullmatch(r'[1-9]\d*', x[2]) and re.fullmatch(r'[1-9]', x[3]))
+                  and re.fullmatch(r'[1-9]\d*', x[2]) and re.fullmatch(r'[1-9]|r', x[3]))
             if not ok or int(x[2]) > ncfg or x[0] <= prev:
                 bad.append('%s/%s.tsv.gz:%d: malformed, unsorted or unknown configuration' % (PROV_DIR, st, ln)); continue
             prev = x[0]; got.add(x[0])

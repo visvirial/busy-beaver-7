@@ -120,14 +120,15 @@ same state at the same end and the new symbolic tape is a special case of the ol
   `scripts/build.sh` before the commit. Every one of the 83,381 stage-2 lemmas was compiled in the bouncer run
   (files of 10 lemmas, the same checker and lemma text); The stage-2 files were compiled in full before publication, split over several machines by file list; the logs were checked with scripts/check_log.py.
 
-## 2c. CTL machines (stages A and B of the CTL run)
+## 2c. CTL machines (stages A, B and C of the CTL run)
 
 A closed tape language (CTL) proof shows that a set of configurations, described by a finite automaton over the
 tape contents, contains the start configuration, is closed under the machine's step relation and contains no
 halting configuration. busycoq's `CTL.v` (ccz181078) contains several such deciders that build the automaton
 themselves and are proven sound in Coq once for all machines: `FAR` ("finite automata reduction") with the
 languages `CPS_LRU` (closed position set with an LRU history of `len` symbols) and `RWL_mod` (repeated word list
-modulo `mod`), on block machines of block size `bsz`; and `CTL` with the same languages after `simT` concrete
+modulo `mod`), on block machines of block size `bsz`, and `RNGS_mod` (repeated n-grams of `NG_n` symbols modulo
+`mod`; `RS_mod` is its special case `NG_n` 1); and `CTL` with the same languages after `simT` concrete
 steps (the `MitM_CTL` configurations of the C++ decider). `decide_nonhalt tm arg` runs the decider selected by `arg`
 inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies non-halting.
 
@@ -141,11 +142,32 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
   was given to the next configuration only if the previous ones failed. It decided 44,422 machines (0.37%).
   Stage B applied 3 more configurations (`docs/ctl_stageB_configs.txt`, `maxT` 10^6) in the same way to the
   11,938,089 machines that stage A left undecided and decided 175,381 machines (1.47%).
+  Stage C applied 8 more configurations (`docs/ctl_stageC_configs.txt`: `RS_mod` and `RNGS_mod` with `maxT` 10^6,
+  same decider binary) in the same way to the 11,744,233 machines left after stage B (its undecided machines minus
+  the halters of `halters/halters_sweep.tsv`) and decided 173,004 machines (1.47%).
 - **Certificates**: for each decided machine, `main.cpp to_coq` re-runs the deciding configuration and prints the
   `DeciderParameter` term (for example `CPS_LRU_FAR 200000 100000 6 3200 1 2 0 0`: `maxT maxS bsz bmaxT len1 len2
   len3 LRU_n`). The Coq decider can need more steps than the C++ run: in stage A, 2,272 of the 44,422
   lemmas (5.1%) failed with the printed limits, and all of them passed with `maxT` and `maxS` raised 10 times; in
   stage B, 149 of the 175,381 (0.08%), all of which passed the same way. The certificate stored in `certs/ctl/` is the term whose lemma compiled.
+  Stage C prints every certificate as `RNGS_mod_QSym_FAR` (`RS_mod` with `NG_n` 1). Of its 173,004 lemmas,
+  169,494 compiled as printed, 3,234 with `maxT` and `maxS` raised 10 times and 154 with them raised 100 times.
+- **Stage-C n-gram mismatch and rescue**: 118 lemmas (117 of configuration 8, `RNGS_mod` `NG_n` 12, and 1 of
+  configuration 6) failed at every limit (100-fold `maxT`, or a time-out there). For the first 36 of them, all of
+  configuration 8, the cause was established: the C++ and Coq deciders build different n-grams. The C++ `RNGS_mod::push` takes the last `NG_n`
+  symbols with `Word::pop(NG_n)`, which pads a shorter word with zeros to length `NG_n`; `CTL.v` takes
+  `firstn NG_n (y'::x0)`, which does not pad. So during the first `NG_n - 1` symbols after the first nonzero one the
+  two automata differ, the C++ one being coarser; for these machines it closed in C++ but not in Coq, where
+  `decide_nonhalt` just returns `false` (no soundness question: Coq rejects the certificate; the padded n-grams are
+  also true n-grams, since the tape outside is blank). With that one line of the C++ decider changed to behave like
+  `CTL.v` (`t.pop(min(NG_n, t.len))`), the C++ result predicted the Coq result on all samples checked (all 36
+  failures fail, 200 compiled configuration-8 lemmas and 120 retried lemmas of configurations 2-7 pass, given
+  enough steps). A search over `NG_n` and `bs_n` with the corrected decider found certificates for all 118
+  (`maxT` 2*10^7): 113 with `NG_n` 11 and `bs_n` 4 (`RNGS_mod_QSym_FAR 20000000 10000000 0 0 0 1 2 11 24 4`), 5
+  with other values (`NG_n` 4, 14 or 16); every lemma compiled (29.9 s on average, at most 185 s). 4 more machines
+  have a compiled lemma whose certificate was printed by another configuration of the cascade (a test sample of the
+  Coq check). These 122 are marked `coq_pass` `r` in `certs/ctl/provenance/c.tsv.gz`, with `config` still the
+  deciding configuration; every machine decided by stage C has a certificate.
 - **Coq**: `decide_nonhalt_spec` from `CTL.v` (unmodified upstream file, commit `4075252`; this version is
   axiom-free apart from primitive integers and arrays) instantiated by `coq/framework/CTL72.v`
   (`Module CTLDecider72 := CTLDecider BB72.`, derived from upstream `CTL62.v`).
@@ -154,8 +176,9 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
   hosts (files of 40 lemmas for the first pass, 10 for the retries; the same lemma statement, proof by busycoq's
   `solve_cert` tactic, which expands to the same proof term) and again in the repository layout with
   `scripts/build.sh` before the commit (stage A: all 624 files, 44,422 lemmas; stage B: all 35,220 files, 175,381 lemmas; no failure, every log
-  accepted by `scripts/check_log.py`). Stage-B lemmas are much slower, so their files hold at most 5 lemmas
-  (`EST_T_STAGE` in `scripts/gen_ctl.py`); the stage-A packing is unchanged.
+  accepted by `scripts/check_log.py`; stage C: all 14,863 files, 173,004 lemmas). Stage-B lemmas are much slower, so their files hold at most 5 lemmas
+  (`EST_T_STAGE` in `scripts/gen_ctl.py`); the stage-A packing is unchanged. Stage-C files hold at most 13 lemmas
+  (`EST_T_STAGE`, fitted on the stage-C Coq check: 9.8 s per lemma on average with the printed limits).
 
 ## 2d. Halting sweep (not Coq-checked)
 
@@ -198,7 +221,7 @@ proven by the bitpack or bouncer checker nor listed as halters) from the blank t
    checker; `scripts/build.sh` (locally, before the commit) and the `verify` workflow compile every file and check
    every log with `scripts/check_log.py`.
 3c. **CTL**: decider results of each stage -> `main.cpp to_coq` certificate terms -> Coq in the CTL run (pass 1 as
-   printed, pass 2/3 with larger limits for the failures) -> `scripts/make_ctl_certs.py` writes `certs/ctl/` (only
+   printed, pass 2/3 with larger limits for the failures; in stage C, a corrected search for the remaining failures) -> `scripts/make_ctl_certs.py` writes `certs/ctl/` (only
    terms whose lemma compiled, only machines of that stage's input) -> `scripts/gen_ctl.py` renders the proof files,
    checked against the manifest -> `scripts/build.sh` and the `verify` workflow compile them as in 3a (CTL allowlist).
 3b. **Bouncers**: `bouncer7` certificates -> Coq in the bouncer run (every certificate of the decided machines was

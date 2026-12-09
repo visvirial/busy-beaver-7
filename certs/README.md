@@ -99,8 +99,9 @@ lemma form; no stage-2 machine also has a stage-1 certificate.
 busycoq's CTL deciders. Shard `aNNN` holds the machines of stage A of the CTL run that were decided in the input
 chunks `c(10*NNN)` ... `c(10*NNN+9)` (chunks of 5,000 machines of the stage-A input list; 240 shards,
 44,422 machines); shard `bNNN` likewise for stage B (chunks of the stage-B input list, which is the stage-A input
-minus the stage-A decided machines; 240 shards, 175,381 machines). These `bNNN` names are unrelated to the main-scan
-shards of `certs/`. Format (space-separated):
+minus the stage-A decided machines; 240 shards, 175,381 machines) and shard `cNNN` for stage C (the stage-B input
+minus the stage-B decided machines and the halters of `halters/halters_sweep.tsv`; 240 shards, 173,004 machines).
+These `bNNN` names are unrelated to the main-scan shards of `certs/`. Format (space-separated):
 
 ```
 <tm> <constructor> <n> <n> ...
@@ -124,7 +125,9 @@ the packing (sorted by estimated Qed time, files of about 120 s on the reference
 deterministic function of the certificate lines. `certs/ctl/files.tsv` is the manifest (`file lemmas est_ms
 sha256`, plus `# machines <count> sha256 <hash>` and `# stage <letter> machines <count> sha256 <hash>`).
 `scripts/make_ctl_certs.py` built this directory from the decider result of each stage and its Coq check (only terms
-whose lemma compiled; every machine must be in that stage's input list).
+whose lemma compiled; every machine must be in that stage's input list). For stage C it also took the certificates
+found later for machines whose printed certificate failed in Coq (`--rescue`, coq_pass `r` below); a decided machine
+without any compiled lemma would be left out (none in stage C).
 
 **Provenance.** `certs/ctl/provenance/<stage>.tsv.gz` (gzip-compressed, header `tm chunk config coq_pass`,
 tab-separated, sorted by machine) records where each certificate of that stage came from:
@@ -134,7 +137,7 @@ tab-separated, sorted by machine) records where each certificate of that stage c
 | `tm` | the machine (one row per certificate of the stage, no other rows) |
 | `chunk` | the input chunk `cNNNN` (5,000 machines of the stage input list) the machine was decided in; the shard is `<stage><NNNN // 10>` |
 | `config` | the deciding configuration: 1-based line number in `docs/ctl_stage<STAGE>_configs.txt` (the stage's cascade, in order) of ccz181078's C++ decider, see docs/method.md |
-| `coq_pass` | `1`: the term printed by `main.cpp to_coq` for that configuration compiled as is; `2`: it needed `maxT` and `maxS` raised 10 times (the stored term is the raised one) |
+| `coq_pass` | `1`: the term printed by `main.cpp to_coq` for that configuration compiled as is; `2`: it needed `maxT` and `maxS` raised 10 times (the stored term is the raised one); `3`: raised 100 times (stage C only); `r`: the stored term is not the one printed for the deciding configuration but another certificate whose lemma compiled (stage C only: 118 machines, 117 of configuration 8 and 1 of configuration 6, whose printed term failed at every limit, with `NG_n`/`bs_n` found by a corrected C++ search, see docs/method.md; 4 machines whose lemma was compiled from the term of another configuration of the cascade in a test sample of the Coq check); `config` is still the deciding configuration |
 
 The provenance is documentation only: the proofs do not depend on it. `scripts/gen_ctl.py check` (and therefore
 `scripts/check_sources.py`) checks that every certificate has exactly one provenance row, that the chunk belongs to
