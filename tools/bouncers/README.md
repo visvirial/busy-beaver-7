@@ -17,8 +17,8 @@ every certificate is checked in Coq by `verify_bouncer_t72i_correct` (`coq/frame
 | `bpf.c` | exact prefilter: reproduces `bouncer7`'s record detection and candidate enumeration (`find_progressions`) without tape copies and without `split`; with `--first` it stops at the first candidate. `bouncer7` can only decide a machine that has a candidate, so dropping the machines with none loses nothing |
 | `certsim.c` | independent plain simulator (no code shared with `bouncer7` or busycoq) that replays a certificate: no halt within the step budget, the head at the edge reading a blank after `n0` steps, and the tape matching the split pattern again with growing repetition counts |
 | `bbatch.py` | Coq batches: `gen` renders the lemmas of a certificate file (checker `t72i`, or `pf` for certificates with the prefix parameters; list literals longer than 1,500 pairs are split), `run` compiles them (splitting a failing file down to the failing lemma), `check` re-renders every lemma from the certificates and checks the logs (`Closed under the global context`) and that every proven machine is a line of the input |
-| `make_shards.py` | the stride split of the input list into shards `s0000` ... `s0999` |
-| `run_shard.sh` | one shard: `bpf --first` -> `bouncer7` -> `bbatch.py` gen/run/check -> spot check of the prefilter -> `certsim` sample -> (stage 1) input list of stage 2 |
+| `make_shards.py` | the stride split of the input list into shards `s0000` ... `s0999` (`--nshard`, `--prefix`: run C2 uses `c0000` ... `c8999`) |
+| `run_shard.sh` | one shard: `bpf --first` -> `bouncer7` -> spot check of the prefilter -> `certsim` sample -> (stage 1) input list of stage 2 -> `bbatch.py` gen/run/check; modes `s3`, `s4` (stages 1 and 2) and `s5` (run C2); `STAGES=decide` / `STAGES=coq` split a shard into a decider pass and a later Coq pass |
 | `build.sh` | builds `bpf`, `certsim`, `pfparams`, `bouncer7` (and with `--static` the static `bpf.static`, `certsim.static`) into `bin/` |
 | `test/run_test.sh` | regression test on 14 machines of shard `s0000` (both stages) against the rows of the run; run by CI |
 
@@ -160,6 +160,34 @@ column except the time and every certificate equal to the plain port). `bpf` was
   `bbatch.py` and the scripts were written for this project and are under the repository's MIT license.
 - The crate's dependencies (`array-init`, `bumpalo`, `enum-map`, `itertools`, at the versions of `Cargo.lock`)
   are downloaded by cargo from crates.io and are not included here.
+
+## Run C2 (`run_shard.sh s5`)
+
+Run C2 applies the decider again, with larger limits (the "L1" settings), to the machines that are left after the
+bouncer stages 1 and 2, the CTL stages and the halters (11,491,770 machines, none of them in `certs/` or
+`halters/`). Its certificates carry the prefix parameters (`bouncer7 --pf`) and are checked with the `BouncersPF`
+checker (`bbatch.py --checker pf`). On a sample of 5,000 of these machines the L1 settings decided 42 (0.84%).
+
+```sh
+tools/bouncers/make_shards.py residual_after_D.txt.gz shards --nshard 9000 --prefix c   # c0000 ... c8999, 1,276-1,277 machines
+STAGES=decide tools/bouncers/run_shard.sh s5 shards/c0000.txt results/c0000/s5   # no Coq needed
+STAGES=coq    tools/bouncers/run_shard.sh s5 shards/c0000.txt results/c0000/s5   # later, possibly on another host
+```
+
+| | run C2 (`s5`) |
+|---|---|
+| input | the machines left after the CTL stages (see above) |
+| `bpf` | `--first --threads 1 --time-limit 10000000000 --space-limit 4194304 --max-record-mb 8192` |
+| `bouncer7` (on the `bpf` survivors) | `--threads 1 --time-limit 10000000000 --space-limit 4194304 --max-record-mb 8192 --max-candidates 1000 --certs dec.certs --pf` |
+| Coq (`bbatch.py`) | `gen --n 4 --checker pf --pa all`; `run --jobs 1 --noscope --timeout 21600` |
+| spot check / `certsim` | 3 dropped machines; `certsim 10000000000` on 2 certificates (at least 1e10 steps, about 30 s each) |
+| memory per job | 2 GB (decider about 1.1 GB, coqc up to 1.3 GB) |
+
+`STAGES=decide` runs the stages up to the `certsim` sample, `STAGES=coq` then only the Coq stages in the same
+OUTDIR (it requires the finished decider stages); without `STAGES` the job runs everything, as for `s3` and `s4`.
+Splitting the passes lets the decider run on hosts without Coq and keeps a host restart from losing finished
+Coq work together with decider work. Measured on one core (shard of 300 machines, 12 of them known deciders): `bpf`
+0.77 s per machine, `bouncer7` 2.3 s per `bpf` survivor (51%), peak RSS 10 MB (`bpf`) and 1.07 GB (`bouncer7`).
 
 ## Certificates for the chunked-prefix checker (`--pf`, `pfparams`)
 
