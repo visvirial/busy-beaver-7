@@ -7,7 +7,8 @@ This directory has three parts:
 2. `Chunk.v`, `BP.v`, `BPTC.v`: the **bitpack checker** that the proof files of `coq/proofs/` use (translated
    cyclers and cyclers, see the section below);
 3. `BouncersVM.v`, `BouncersVM72.v`, `BouncersVMT72.v`, `BouncersT72I.v`: the **bouncer checker** that the bouncer
-   proof files use (rendered from `certs/bouncers/`, see the last section).
+   proof files use (rendered from `certs/bouncers/`), and `ChunkRun.v`, `BouncersPF.v`: the same checker with a
+   faster, chunked n0 prefix (for certificates that carry its parameters).
 
 ## 7-state instance of busycoq
 
@@ -146,6 +147,60 @@ Speed: on the reference machine a lemma takes about `0.06 s + n0 * 1.25e-7 s + n
 overhead; a proof file needs up to about 0.9 GB of RAM. The certificates have `split` lists of up to 40 pairs and
 `shifts` lists of up to 32,768 pairs (Definitions of up to 300 kB on one line): `coqc` built with OCaml 4.x
 overflows the default 8 MB stack on the largest ones, so `scripts/build.sh` raises the stack limit.
+
+## The bouncer checker with the chunked n0 prefix (`ChunkRun.v`, `BouncersPF.v`)
+
+For long bouncers most of the checking time is the concrete prefix of `n0` steps, which `verify_bouncer_t` runs one
+`cstep_o` step at a time (about 8e6 steps/s). `BouncersPF.v` replaces only this prefix:
+
+```coq
+Theorem verify_bouncer_pf72i_correct : forall tm d m k nl nr n1 split shifts,
+  verify_bouncer_pf72 tm d m k nl nr n1 split shifts = true -> ~ TI.halts tm TI.c0.
+```
+
+Same statement and names as `verify_bouncer_t72i_correct` (see above); a proof file imports `BouncersPF` instead of
+`BouncersT72I`, then `Individual72` last. `verify_bouncer_pf72` is `verify_bouncer_t72` with
+`iter_N (cstep_o t) n0 starting` replaced by `prefix0 t m k nl nr` (`ChunkRun.v`):
+
+1. `m` macro steps from the blank tape with the head on cell 0 of chunk 0. The tape is cut into chunks of 10 cells
+   (the `ch` type of `Chunk.v`); a macro step runs the machine inside the current chunk until the head leaves it, and
+   its result for every (state, entry side, chunk) is tabulated once per machine (`build_tabs0`, 14 tables of 1,024
+   entries; an entry is unknown if the machine does not leave the chunk). This is `BP.v`'s `lrunL`/`mkent`/`mloop`
+   without its 63-bit counters: the loop simply performs exactly `m` macro steps.
+2. `to_ct`: back to a busycoq `ctape` with exactly `nl` cells left and `nr` cells right of the head; it may only drop
+   blank cells or pad with blanks, otherwise it fails.
+3. `k` ordinary `cstep_o` steps.
+
+The rest of the check (`split`, `n1` symbolic steps with shift rules, `subsumes`) is unchanged.
+
+| file | content | main results |
+|---|---|---|
+| `ChunkRun.v` | in-chunk configurations `lc` (a copy of `TC.v`'s `BoundedConfig.T` with its `step`/`to_config`, so that the file does not depend on `TC.v` and `Uint63`), the in-chunk run, the tables, the macro-step loop, `to_ct`, `prefix0` | `lc_step_spec`, `lrun0_spec`, `mkent0_spec` (each table entry is a correct multistep), `mloop0_spec`, `mrun0_spec` (the abstract configuration stays reachable from `c0`), `to_ct_spec` (`lift` of the result is the abstract configuration), `prefix0_spec`: `prefix0 tm m k nl nr = Some c -> exists n, c0 -[ tm ]->> n / lift c` |
+| `BouncersPF.v` | `verify_bouncer_pf`, `verify_bouncer_pf72` | `verify_bouncer_pf_correct`: the proof of `verify_bouncer_lv_correct` with `prefix0_spec` in place of the `n0`-step run before `skip_halts`; `verify_bouncer_pf72_correct` (as `verify_bouncer_t72_correct`); `verify_bouncer_pf72i_correct` (bridge `halts_IV`/`c0_IV` of `BouncersT72I.v`) |
+
+`prefix0_spec` holds for **all** `m`, `k`, `nl`, `nr`, so they are hints like the other certificate values: wrong values
+can only make the boolean `false`. With the values computed by `bouncer7 --pf` or `tools/bouncers/pfparams.c`
+(`m` = number of chunk exits within `n0` steps, `k` = the remaining steps, `nl`/`nr` = the extent of the visited tape at
+the `m`-th exit), `to_ct` rebuilds exactly the `ctape` that `iter_N (cstep_o t) (n0 - k) starting` has, so the
+symbolic part sees the same tape as `verify_bouncer_t72` and accepts the same certificates.
+
+Assumptions: `Print Assumptions verify_bouncer_pf72i_correct` prints `Closed under the global context` (checked in
+CI by `scripts/ci/check_assumptions.sh`). The files import neither `BP.v` nor `PrimInt63`/`Uint63` (`HashTable.v`,
+and with it `Uint63`/`PArray`, is loaded through busycoq's `TM.v` exactly as for the other bouncer files, but nothing
+of it is used). No `Admitted`, `Axiom` or `Parameter`; `Variable` only inside a section; `Set Primitive Projections`
+for the table record only.
+
+Validation before use (December 2026): the 42 certificates of a sample of the stage-C bouncer run (time limit 1e10,
+`n0` up to 6.2e9) and one with a 34,362-pair shift list were all accepted; the configuration after the prefix agreed
+with the old checker's `iter_N (cstep_o t) n0 starting` and with an independent C simulation on three machines;
+altered parameters (`m +- 1`, `k +- 1`, `nr +- 1`, all zero) made `Qed` fail. (`nl +- 1` was accepted for the machine
+tested: since the head reaches a new leftmost cell within the last `k` steps, the padded or dropped blank cell
+disappears again and the final tape is the same; the statement is true for any value.)
+
+Speed: the prefix runs at about 2e8 steps/s after building the tables in about 0.1 s, i.e. 25 to 30 times faster
+than the `cstep_o` prefix; the symbolic part is unchanged. A lemma takes about `0.16 s + n0 * 5e-9 s + n1 * 2.8e-7 s`
+on the reference machine (`scripts/gen_bouncers.py`). On the 42-certificate sample the total compile time dropped
+by about 45% (n0-dominated lemmas 10 to 50 times faster); peak RSS was up to 1.3 GB per proof file.
 
 ## busycoq's CTL deciders for 7 states (`CTL.v`, `CTL72.v`)
 

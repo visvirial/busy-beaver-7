@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """bbatch.py: batched Coq checking of bouncer certificates (BB(7)).
 
+List literals longer than 1500 pairs are split into Definitions name_0, name_1, ... joined by ++ (a single
+34k-pair literal overflows coqc's default 8 MB stack). Checker "pf": coq/framework/BouncersPF.v
+(verify_bouncer_pf72i_correct, the chunked n0 prefix); its certificate lines carry the four prefix parameters after
+n1 (bouncer7 --certs ... --pf, or tools/bouncers/pfparams.c):  `tm dir n0 n1 m k nl nr [(w, r); ...] [(k, n); ...]`.
+
 Subcommands
   gen   CERTS OUTDIR --n N [--checker t72|vm] [--prefix b]
-        certs (bouncer7 --certs: `tm dir n0 n1 [(w, r); ...] [(k, n); ...]`)
+        certs (bouncer7 --certs: `tm dir n0 n1 [(w, r); ...] [(k, n); ...]`;
+               checker pf: `tm dir n0 n1 m k nl nr [...] [...]`, see pfparams.c)
         -> OUTDIR/<prefix>NNNNN.v, N lemmas per file, plus OUTDIR/index.tsv
            (file, lemma, tm, first_line, last_line).
   run   OUTDIR RESDIR [--jobs J] [--mem 3G] [--timeout S] [--coqc C] [--lib L]
@@ -39,9 +45,14 @@ CHECKERS = {
     # type-checks if that is so (TI.halts and the BouncersVM72 instance's halts are not convertible).
     "t72i": ("From BusyCoq Require Import BouncersT72I.\nFrom BusyCoq Require Import Individual72.",
              "verify_bouncer_t72i_correct"),
+    # plan A: chunked n0 prefix (ChunkRun.v / BouncersPF.v), same Individual72 statement as t72i
+    "pf": ("From BusyCoq Require Import BouncersPF.\nFrom BusyCoq Require Import Individual72.",
+           "verify_bouncer_pf72i_correct"),
 }
 
 CERT_RE = re.compile(r"(\S+) ([LR]) (\d+) (\d+) (\[.*?\]) (\[.*\])$")
+# pf certificates: tm dir n0 n1 m k nl nr sp sh
+CERT_RE_PF = re.compile(r"(\S+) ([LR]) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\[.*?\]) (\[.*\])$")
 
 
 def pad(tm):
@@ -58,25 +69,50 @@ def nlist(s):
     return "[" + "; ".join(f"({x}, {y})" for x, y in pairs) + "]"
 
 
-def read_certs(path):
+def read_certs(path, checker="t72i"):
+    rx = CERT_RE_PF if checker == "pf" else CERT_RE
     out = []
     for line in open(path):
-        m = CERT_RE.match(line.strip())
+        m = rx.match(line.strip())
         if m:
             out.append(m.groups())
     return out
 
 
+CHUNK = 1500  # max list-literal length per Definition (a 34k-element literal overflows the 8 MB stack)
+
+
+def list_defs(name, s):
+    """Definition(s) of `name : list (N * N)`; long literals are split into name_0, name_1, ...
+    joined with ++, so the elaboration recursion depth stays bounded."""
+    pairs = re.findall(r"\((\d+), (\d+)\)", s)
+    if len(pairs) <= CHUNK:
+        return f"Definition {name} : list (N * N) := {nlist(s)}%N.\n"
+    out, parts = "", []
+    for j, i in enumerate(range(0, len(pairs), CHUNK)):
+        body = "; ".join(f"({x}, {y})" for x, y in pairs[i:i + CHUNK])
+        out += f"Definition {name}_{j} : list (N * N) := [{body}]%N.\n"
+        parts.append(f"{name}_{j}")
+    return out + f"Definition {name} : list (N * N) := " + " ++ ".join(parts) + ".\n"
+
+
 def lemma_text(c, checker, pa="each"):
-    tm, d, n0, n1, sp, sh = c
+    if checker == "pf":
+        tm, d, n0, n1, m, k, nl, nr, sp, sh = c
+        nums = f"{m}%N {k}%N {nl}%N {nr}%N {n1}%N"
+        cmt = f"(* {pad(tm)} dir={d} n0={n0} n1={n1} m={m} k={k} nl={nl} nr={nr} *)\n"
+    else:
+        tm, d, n0, n1, sp, sh = c
+        nums = f"{n0}%N {n1}%N"
+        cmt = f"(* {pad(tm)} dir={d} n0={n0} n1={n1} *)\n"
     nm = ident(tm)
     thm = CHECKERS[checker][1]
-    return (f"(* {pad(tm)} dir={d} n0={n0} n1={n1} *)\n"
-            f"Definition sp_{nm} : list (N * N) := {nlist(sp)}%N.\n"
-            f"Definition sh_{nm} : list (N * N) := {nlist(sh)}%N.\n"
+    return (cmt
+            + list_defs(f"sp_{nm}", sp)
+            + list_defs(f"sh_{nm}", sh) +
             f"Lemma {nm} : ~halts (TM_from_str \"{pad(tm)}\") c0.\n"
             f"Proof.\n"
-            f"  apply ({thm} _ {d} {n0}%N {n1}%N sp_{nm} sh_{nm}).\n"
+            f"  apply ({thm} _ {d} {nums} sp_{nm} sh_{nm}).\n"
             f"  vm_cast_no_check (eq_refl true).\n"
             f"Time Qed.\n"
             + (f"Print Assumptions {nm}.\n" if pa == "each" else ""))
@@ -112,7 +148,7 @@ def write_batch(path, certs, checker, pa="each"):
 
 
 def cmd_gen(a):
-    certs = read_certs(a.certs)
+    certs = read_certs(a.certs, a.checker)
     os.makedirs(a.outdir, exist_ok=True)
     seen = set()
     for c in certs:
@@ -149,7 +185,7 @@ class Runner:
         self.a = a
         self.checker = meta["checker"]
         self.pa = meta.get("pa", "each")
-        self.certs = {c[0]: c for c in read_certs(meta["certs"])}
+        self.certs = {c[0]: c for c in read_certs(meta["certs"], self.checker)}
         self.lock = threading.Lock()
         self.ftsv = open(os.path.join(a.resdir, "files.tsv"), "a")
         self.ltsv = open(os.path.join(a.resdir, "lemmas.tsv"), "a")
@@ -292,7 +328,7 @@ def cmd_check(a):
     meta, _ = read_index(a.outdir)
     checker = meta["checker"]
     pa = meta.get("pa", "each")
-    certs = {c[0]: c for c in read_certs(a.certs)}
+    certs = {c[0]: c for c in read_certs(a.certs, checker)}
     okfiles = {}
     for line in open(os.path.join(a.resdir, "files.tsv")):
         p = line.rstrip("\n").split("\t")

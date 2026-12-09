@@ -3,7 +3,9 @@
 # against the rows of the bouncer run, for a few machines of shard s0000 with the stage-1 (s3) and stage-2 (s4)
 # settings: DECIDED machines (certificates byte for byte), UNDECIDED ones (OutOfTime, RecordMemory) and machines
 # dropped by the prefilter. Compared: bpf columns 1-5, every bouncer7 column except time_s, the --certs lines; the
-# s3 certificates must also be the lines of certs/bouncers/s0000.certs.gz. About 1 minute, peak RSS about 2.5 GB.
+# s3 certificates must also be the lines of certs/bouncers/s0000.certs.gz. With --pf, bouncer7 must write the same
+# certificates with the prefix parameters m k nl nr inserted after n1, and those must equal the output of pfparams (an
+# independent simulation) on the plain certificates. About 1 minute, peak RSS about 2.5 GB.
 set -euo pipefail
 H=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$H/../../.." && pwd)
 BIN=${1:-$H/../bin}
@@ -25,6 +27,12 @@ for m in s3 s4; do
     if cmp -s "$W/$m.$x" "$e"; then echo "$m $x: OK ($(wc -l < "$e") rows)"
     else echo "$m $x: MISMATCH"; diff "$e" "$W/$m.$x" | head -20; fail=1; fi
   done
+  # --pf: the same certificates with m k nl nr after n1, equal to pfparams on the plain ones
+  "$BIN/bouncer7" --threads 1 "${LIM[@]}" "${EXTRA[@]}" --certs "$W/$m.pf.certs" --pf "$W/$m.pass" "$W/$m.pf.tsv" 2> /dev/null
+  "$BIN/pfparams" "$W/$m.certs" "$W/$m.pfp.certs" 2> "$W/$m.pfp.err" || true
+  if cut -d' ' -f1-4,9- "$W/$m.pf.certs" | cmp -s - "$W/$m.certs" && cmp -s "$W/$m.pf.certs" "$W/$m.pfp.certs" \
+     && [ ! -s "$W/$m.pfp.err" ]; then echo "$m certs --pf: OK (== certs + pfparams)"
+  else echo "$m certs --pf: MISMATCH"; diff "$W/$m.pfp.certs" "$W/$m.pf.certs" | cut -c1-200 | head -6; fail=1; fi
   # certsim (independent simulator) on every certificate: NOHALT, edge condition at n0, >= 2 growing matches
   st=$([ $m = s3 ] && echo 100000000 || echo 1000000000)
   "$BIN/certsim" "$st" < "$W/$m.certs" > "$W/$m.xc.tsv"

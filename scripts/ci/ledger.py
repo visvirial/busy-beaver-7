@@ -26,6 +26,14 @@ _build/bouncers/<shard>/<file>.v) have a key of their own format, over the files
     BouncersT72I.v <sha256>
     busycoq <commit>
     coq <first line of `coqc --print-version`>
+Bouncer proof files of a shard whose certificates carry the chunked-prefix parameters (rendered with the checker of
+coq/framework/BouncersPF.v) have
+    bb7-verify-key v5-bouncer-pf
+    proof <sha256 of the rendered .v, as listed in certs/bouncers/files.tsv>
+    BB72.v, Individual72.v, BouncersVM.v, BouncersVM72.v, BouncersVMT72.v, BouncersT72I.v, Chunk.v, ChunkRun.v,
+    BouncersPF.v <sha256> (one line each, in this order)
+    busycoq <commit>
+    coq <first line of `coqc --print-version`>
 CTL proof files (file id ctl/<shard>/<file>, rendered by scripts/gen_ctl.py into _build/ctl/<shard>/<file>.v)
 likewise have
     bb7-verify-key v4-ctl
@@ -69,6 +77,7 @@ import argparse, collections, datetime, glob, hashlib, json, os, subprocess, sys
 ROOT_DEFAULT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 FRAMEWORK = ('BB72.v', 'Individual72.v', 'TC72.v', 'Chunk.v', 'BP.v', 'BPTC.v')
 FRAMEWORK_BOUNCER = ('BB72.v', 'Individual72.v', 'BouncersVM.v', 'BouncersVM72.v', 'BouncersVMT72.v', 'BouncersT72I.v')
+FRAMEWORK_BOUNCER_PF = FRAMEWORK_BOUNCER + ('Chunk.v', 'ChunkRun.v', 'BouncersPF.v')
 FRAMEWORK_CTL = ('BB72.v', 'Individual72.v', 'CTL.v', 'CTL72.v')
 HEADER = 'key\tfile\tlemmas\tseconds\tdate\trun\n'
 
@@ -106,10 +115,17 @@ def keys(root, coq_version):
         res.append((rel, hashlib.sha256(text.encode()).hexdigest(), n, int(round(ests[rel][1] * 1000))))
     man, _, _ = gen_bouncers.read_manifest(root)
     if man:
-        fwb = ''.join('%s %s\n' % (f, sha(os.path.join(root, 'coq', 'framework', f))) for f in FRAMEWORK_BOUNCER)
-        tailb = fwb + 'busycoq %s\ncoq %s\n' % (busycoq_commit(root), coq_version.strip().split('\n')[0])
+        tails = {}
+        for pf, fws, tag in ((False, FRAMEWORK_BOUNCER, 'v3-bouncer'), (True, FRAMEWORK_BOUNCER_PF, 'v5-bouncer-pf')):
+            fwb = ''.join('%s %s\n' % (f, sha(os.path.join(root, 'coq', 'framework', f))) for f in fws)
+            tails[pf] = (tag, fwb + 'busycoq %s\ncoq %s\n' % (busycoq_commit(root), coq_version.strip().split('\n')[0]))
+        pfshard = {}
         for fid, (n, est_ms, h) in sorted(man.items()):
-            text = 'bb7-verify-key v3-bouncer\nproof %s\n' % h + tailb
+            sh = fid.split('/')[0]
+            if sh not in pfshard:
+                pfshard[sh] = gen_bouncers.shard_is_pf(root, sh)
+            tag, tailb = tails[pfshard[sh]]
+            text = 'bb7-verify-key %s\nproof %s\n' % (tag, h) + tailb
             res.append(('bouncers/' + fid, hashlib.sha256(text.encode()).hexdigest(), n, est_ms))
     man, _, _ = gen_ctl.read_manifest(root)
     if man:
