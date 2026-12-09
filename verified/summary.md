@@ -1,12 +1,12 @@
 # Continuous verification: ledger summary
 
-Updated 2026-12-07 09:17 UTC by run 47774085265.
+Updated 2026-12-09 03:15 UTC by run 47990979738.
 
 | | verified | total |
 |---|---|---|
-| proof files | 35603 | 35603 |
-| lemmas | 712141 | 712141 |
+| proof files | 70823 | 70823 |
+| lemmas | 887522 | 887522 |
 
-This run: 624 files newly verified, 0 failed, 0 timed out or not started, 0 not reported, 0 deferred.
+This run: 35220 files newly verified, 0 failed, 0 timed out or not started, 0 not reported, 0 deferred.
 
-Measured speed this run: runner time / reference estimate = 1.35 (the planner factor; 624 files, 21.8 core-hours).
+Measured speed this run: runner time / reference estimate = 0.67 (the planner factor; 35220 files, 839.3 core-hours).
