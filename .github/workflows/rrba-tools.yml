@@ -66,6 +66,7 @@ jobs:
           # the image provides Coq, OCaml and ocamlfind through opam for the user "coq"; use its binaries directly
           bin=$(dirname "$(ls ~coq/.opam/*/bin/coqc | head -1)")
           echo "$bin" >> "$GITHUB_PATH"
+          export PATH="$bin:$PATH"   # GITHUB_PATH only takes effect from the next step; ocamlfind needs ocamlopt.opt now
           "$bin/coqc" --print-version
           "$bin/ocamlfind" ocamlopt -version
           "$bin/ocamlfind" query coq-core.kernel
