@@ -1,0 +1,91 @@
+# rrba-tools: build the RRBA runner and run its regression test, only when the runner, the RRBA framework or the
+# RRBA publication scripts change (the extraction of busycoq's RRBA.v takes about 25 minutes, too long for every push).
+#   - busycoq dependencies + framework (scripts/build.sh --framework-only; _build/lib is cached like in verify.yml)
+#   - tools/rrba/build.sh: Coq extraction of RRBA72.decide_loop2 + ocamlfind ocamlopt -> tools/rrba/bin/rrba72
+#   - tools/rrba/test/run_test.sh: the extracted rrba72.ml has the sha256 of the run's binary; run_shard.sh on 11
+#     machines of the RRBA test run (verdicts, certificates and Coq-checked set byte for byte); make_rrba_certs.py ->
+#     gen_rrba.py manifest / check / render -> scripts/build.sh on the rendered proof file (coqc + check_log.py)
+name: rrba-tools
+
+on:
+  push:
+    branches-ignore: [ci-verified]
+    paths:
+      - 'tools/rrba/**'
+      - 'coq/framework/RRBA72.v'
+      - 'coq/framework/BB72.v'
+      - 'coq/framework/Individual72.v'
+      - 'scripts/gen_rrba.py'
+      - 'scripts/make_rrba_certs.py'
+      - 'scripts/check_log.py'
+      - 'scripts/build.sh'
+      - 'busycoq'
+      - '.github/workflows/rrba-tools.yml'
+  pull_request:
+    paths:
+      - 'tools/rrba/**'
+      - 'coq/framework/RRBA72.v'
+      - 'coq/framework/BB72.v'
+      - 'coq/framework/Individual72.v'
+      - 'scripts/gen_rrba.py'
+      - 'scripts/make_rrba_certs.py'
+      - 'scripts/check_log.py'
+      - 'scripts/build.sh'
+      - 'busycoq'
+      - '.github/workflows/rrba-tools.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rrba-tools-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rrba-tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    container:
+      image: coqorg/coq:8.20.1
+      options: --user root
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Trust the workspace (the container runs as root, the checkout belongs to the runner user)
+        run: git config --global --add safe.directory '*'
+
+      - name: Coq and OCaml toolchain
+        id: coq
+        run: |
+          # the image provides Coq, OCaml and ocamlfind through opam for the user "coq"; use its binaries directly
+          bin=$(dirname "$(ls ~coq/.opam/*/bin/coqc | head -1)")
+          echo "$bin" >> "$GITHUB_PATH"
+          "$bin/coqc" --print-version
+          "$bin/ocamlfind" ocamlopt -version
+          "$bin/ocamlfind" query coq-core.kernel
+          v=$("$bin/coqc" --print-version | head -1)
+          echo "slug=$(echo "$v" | tr -c 'A-Za-z0-9.\n' _)" >> "$GITHUB_OUTPUT"
+          echo "busycoq=$(git ls-tree HEAD busycoq | awk '{print $3}')" >> "$GITHUB_OUTPUT"
+          # rbatch.py measures every coqc run with /usr/bin/time
+          [ -x /usr/bin/time ] || { apt-get update -qq && apt-get install -y -qq time; }
+
+      - name: Cache the busycoq/framework build
+        uses: actions/cache@v4
+        with:
+          path: _build/lib
+          key: lib-${{ steps.coq.outputs.slug }}-${{ steps.coq.outputs.busycoq }}-${{ hashFiles('coq/framework/*.v', 'tools/gen_chunk.py', 'scripts/build.sh') }}
+
+      - name: Build busycoq dependencies and the framework
+        run: scripts/build.sh -j 4 --reuse-lib --framework-only
+
+      - name: Build the RRBA runner (extraction of RRBA.v, about 25 min)
+        run: tools/rrba/build.sh
+
+      - name: Regression test (runner verdicts and certificates, publication path, Coq)
+        run: tools/rrba/test/run_test.sh

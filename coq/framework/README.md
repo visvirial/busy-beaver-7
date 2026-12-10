@@ -275,7 +275,7 @@ brings the four files above 3 GB down to 1.7-2.5 GB (time +2% to +9%). The 2*10^
 
 ## busycoq's RRBA deciders for 7 states (`RRBA72.v`)
 
-The RRBA proof files (rendered by `tools/rrba/rbatch.py`) apply one of
+The RRBA proof files (rendered by `tools/rrba/rbatch.py` in the run and by `scripts/gen_rrba.py` from `certs/rrba/`) apply one of
 
 ```coq
 rrba72_loop1_correct : forall tm (min_b : nat * nat) (n_skip k : nat) (maxT : N),
@@ -297,5 +297,6 @@ type-checks if it does.
 Assumptions of `rrba72_loop1_correct` and `rrba72_loop2_correct` (and so of every RRBA lemma): exactly the CTL
 allowlist, `PrimInt63.*`, the `PArray` primitives and their specification axioms and the `Uint63` specification axioms
 `eqb_refl`, `eqb_correct`, `ltb_spec`, `add_spec`, `mod_spec`, `of_to_Z` (`RRBA.v` keeps its hash tables in primitive
-arrays like `CTL.v`; `scripts/check_log.py` checks RRBA files against `CTL_ALLOWED`). No classical or extensionality
+arrays like `CTL.v`; `scripts/check_log.py` checks RRBA files against `CTL_ALLOWED`, and CI checks the two theorems
+themselves with `scripts/ci/check_assumptions.sh`). No classical or extensionality
 axiom, no `inj_pair2`.

@@ -1,14 +1,16 @@
 # ci: quick checks on every push and pull request (a few minutes).
-#   - repository audit (scripts/check_sources.py, including the re-rendering of every bouncer proof file from
-#     certs/bouncers/ against the manifest) and a scan for private paths / host names
+#   - repository audit (scripts/check_sources.py, including the re-rendering of every bouncer, CTL and RRBA proof file
+#     from certs/bouncers/, certs/ctl/ and certs/rrba/ against the manifests) and a scan for private paths / host names
 #   - busycoq dependencies + 7-state framework + bitpack and bouncer checkers built with Coq 8.20.1 (official coqorg/coq
 #     image)
-#   - Print Assumptions of the bouncer checkers' main theorems: closed under the global context
-#     (scripts/ci/check_assumptions.sh)
+#   - Print Assumptions of the bouncer checkers' main theorems: closed under the global context; of the RRBA theorems
+#     (RRBA72.v): only axioms of the CTL/RRBA allowlist (scripts/ci/check_assumptions.sh)
 #   - a small pseudo-random sample of lemmas of both kinds (seeded by the commit SHA) compiled and checked with
 #     check_log.py, including two stage-1 bouncer certificates checked with the chunked-prefix checker (BouncersPF)
+#     and, once certs/ctl/ and certs/rrba/ exist, CTL and RRBA lemmas
 #   - the bouncer decider tools (tools/bouncers/: bpf, certsim, bouncer7 with the pinned nightly Rust) built and run on
 #     a few machines of both stages of the bouncer run, against the rows and certificates of the run
+# The RRBA runner (tools/rrba/) is built and tested by rrba-tools.yml, only when it or the RRBA files change.
 # The full, incremental verification of every proof file is verify.yml.
 name: ci
 
@@ -60,7 +62,7 @@ jobs:
       - name: Build busycoq dependencies and the framework (BB72, Individual72, TC72, Chunk, BP, BPTC, Bouncers*, ChunkRun, CTL, CTL72, CTLIter72, RRBA72)
         run: scripts/build.sh -j 4 --framework-only
 
-      - name: "Print Assumptions of the bouncer checkers (verify_bouncer_t72i_correct, verify_bouncer_pf72i_correct, ...) must be closed"
+      - name: "Print Assumptions of the bouncer checkers (verify_bouncer_t72i_correct, verify_bouncer_pf72i_correct, ...) must be closed, of rrba72_loop1/2_correct within the allowlist"
         run: scripts/ci/check_assumptions.sh .
 
       - name: Compile a sample of lemmas
@@ -70,9 +72,11 @@ jobs:
           python3 scripts/ci/sample.py "$SEED" _build/ci/ci_sample.v --lemmas 3 \
             --bouncer-out _build/ci/ci_sample_bouncers.v --bouncer-lemmas 2 --bouncer-s2-lemmas 1 \
             --ctl-out _build/ci/ci_sample_ctl.v --ctl-lemmas 2 \
-            --bouncer-pf-out _build/ci/ci_sample_bouncers_pf.v --bouncer-pf-lemmas 2
+            --bouncer-pf-out _build/ci/ci_sample_bouncers_pf.v --bouncer-pf-lemmas 2 \
+            --rrba-out _build/ci/ci_sample_rrba.v --rrba-lemmas 2
           files=(_build/ci/ci_sample.v _build/ci/ci_sample_bouncers.v _build/ci/ci_sample_bouncers_pf.v)
           [ -f _build/ci/ci_sample_ctl.v ] && files+=(_build/ci/ci_sample_ctl.v)   # only once certs/ctl/ exists
+          [ -f _build/ci/ci_sample_rrba.v ] && files+=(_build/ci/ci_sample_rrba.v)   # only once certs/rrba/ exists
           scripts/build.sh -j 4 --reuse-lib --no-source-check --timeout 900 "${files[@]}"
           for f in "${files[@]}"; do grep -E 'Finished transaction' "_build/logs/_other/$(basename "$f" .v).log"; done
 

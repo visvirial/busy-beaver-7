@@ -3,12 +3,14 @@
 # A proof file is verified once per verification key (scripts/ci/ledger.py: sha256 over the .v, the framework
 # files it depends on, the pinned busycoq commit and the Coq version). Verified keys are kept in a ledger, stored both
 # in the Actions cache and on the branch ci-verified (verified/ledger.tsv, verified/summary.md); main is never written.
-# Proof files are the committed coq/proofs/**/*.v (bitpack checker) and the bouncer files bouncers/<shard>/<file>,
-# which are not committed: scripts/build.sh renders them from certs/bouncers/ with scripts/gen_bouncers.py and
-# refuses any rendering whose sha256 differs from the manifest certs/bouncers/files.tsv (the key covers that sha256).
+# Proof files are the committed coq/proofs/**/*.v (bitpack checker) and the bouncer, CTL and RRBA files
+# bouncers/<shard>/<file>, ctl/<shard>/<file> and rrba/<shard>/<file>, which are not committed: scripts/build.sh renders
+# them from certs/bouncers/, certs/ctl/ and certs/rrba/ with scripts/gen_bouncers.py, gen_ctl.py and gen_rrba.py and
+# refuses any rendering whose sha256 differs from the manifest (certs/<family>/files.tsv; the key covers that sha256).
+# A family is picked up as soon as its manifest exists (scripts/ci/ledger.py keys).
 #   plan    pending = all proof files minus the ledger, bin-packed into <= 200 jobs of 2 h to 5 h estimated each
 #           (cost = estimated compile time on the reference machine: scripts/gen_bitpack.py, 0.29 s + T/1.15e8 +
-#           P/6.8e7 per lemma + 0.7 s per file, resp. the est_ms column of certs/bouncers/files.tsv; times a runner
+#           P/6.8e7 per lemma + 0.7 s per file, resp. the est_ms column of certs/<family>/files.tsv; times a runner
 #           factor (default 2.0), 4 cores)
 #   verify  one matrix job per bin: compile 4 files in parallel, check every log with check_log.py, upload the
 #           newly verified keys (also on timeout)

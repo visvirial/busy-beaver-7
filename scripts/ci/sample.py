@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """sample.py SEED OUT.v [--lemmas 3] [--max-cost 5] [--bouncer-out B.v] [--bouncer-lemmas 2]
                 [--bouncer-s2-lemmas 0] [--s2-max-cost 20] [--ctl-out C.v] [--ctl-lemmas 2]
-                [--bouncer-pf-out P.v] [--bouncer-pf-lemmas 2] [--pf-max-n0 3000000]:
+                [--bouncer-pf-out P.v] [--bouncer-pf-lemmas 2] [--pf-max-n0 3000000]
+                [--rrba-out R.v] [--rrba-lemmas 2]:
 write proof files with a pseudo-random sample of lemmas.
 
 The lemmas are drawn (random.Random(SEED)) from all certificate rows (certs/*.tsv) whose estimated Qed time on the
@@ -14,7 +15,9 @@ scripts/gen_bouncers.py. With --ctl-out, a third file is written with --ctl-lemm
 certs/ctl/ (estimate scripts/gen_ctl.py est at most --max-cost), rendered by scripts/gen_ctl.py. With
 --bouncer-pf-out, a fourth file checks --bouncer-pf-lemmas stage-1 bouncer certificates (n0 at most --pf-max-n0)
 with the chunked-prefix checker (coq/framework/BouncersPF.v): their prefix parameters m k nl nr are computed here by
-gen_bouncers.pf_params (an independent Python simulation) and the file is rendered by scripts/gen_bouncers.py. Used by
+gen_bouncers.pf_params (an independent Python simulation) and the file is rendered by scripts/gen_bouncers.py. With
+--rrba-out, a fifth file is written with --rrba-lemmas machines drawn from certs/rrba/ (estimate scripts/gen_rrba.py
+est at most --max-cost), rendered by scripts/gen_rrba.py (nothing is written while certs/rrba/ does not exist). Used by
 .github/workflows/ci.yml as a quick smoke test of the toolchain; the full check of every file is
 .github/workflows/verify.yml."""
 import argparse, os, random, sys
@@ -24,6 +27,7 @@ sys.path.insert(0, os.path.join(ROOT, 'scripts'))
 import gen_bitpack  # noqa: E402
 import gen_bouncers  # noqa: E402
 import gen_ctl  # noqa: E402
+import gen_rrba  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument('seed'); ap.add_argument('out')
@@ -33,6 +37,7 @@ ap.add_argument('--bouncer-s2-lemmas', type=int, default=0); ap.add_argument('--
 ap.add_argument('--ctl-out'); ap.add_argument('--ctl-lemmas', type=int, default=2)
 ap.add_argument('--bouncer-pf-out'); ap.add_argument('--bouncer-pf-lemmas', type=int, default=2)
 ap.add_argument('--pf-max-n0', type=int, default=3000000)
+ap.add_argument('--rrba-out'); ap.add_argument('--rrba-lemmas', type=int, default=2)
 a = ap.parse_args()
 bad = []
 shards, _ = gen_bitpack.read_certs(ROOT, bad)
@@ -118,3 +123,22 @@ if a.bouncer_pf_out:
     os.makedirs(os.path.dirname(os.path.abspath(a.bouncer_pf_out)), exist_ok=True)
     open(a.bouncer_pf_out, 'w').write(
         gen_bouncers.render('a sample of certs/bouncers/ with prefix parameters (scripts/ci/sample.py)', ppick))
+if a.rrba_out:
+    allr = gen_rrba.shards(ROOT)
+    if not allr:
+        print('sample: no certs/rrba/, no RRBA sample written')
+    rpick = []
+    for _ in range(100 * a.rrba_lemmas if allr else 0):      # two-stage draw (shard, then machine), as for the bouncers
+        if len(rpick) >= a.rrba_lemmas:
+            break
+        s = rnd.choice(allr)
+        certs = gen_rrba.read_shard(ROOT, s, bad, gen_rrba.read_configs(ROOT, gen_rrba.stage(s)) or {})
+        if bad:
+            sys.exit('sample.py: invalid RRBA certificates: %s' % bad[0])
+        c = rnd.choice(certs)
+        if gen_rrba.est(c) <= a.max_cost and c not in rpick:
+            rpick.append(c)
+            print('sample: %s RRBA %s %s est=%.2fs' % (s, c[0], ' '.join(c[1:]), gen_rrba.est(c)))
+    if rpick:
+        os.makedirs(os.path.dirname(os.path.abspath(a.rrba_out)), exist_ok=True)
+        open(a.rrba_out, 'w').write(gen_rrba.render('a sample of certs/rrba/ (scripts/ci/sample.py)', rpick))

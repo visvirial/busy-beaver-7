@@ -158,3 +158,49 @@ tab-separated, sorted by machine) records where each certificate of that stage c
 The provenance is documentation only: the proofs do not depend on it. `scripts/gen_ctl.py check` (and therefore
 `scripts/check_sources.py`) checks that every certificate has exactly one provenance row, that the chunk belongs to
 the certificate's shard and that the configuration exists.
+
+## RRBA certificates (`certs/rrba/`)
+
+None are committed yet; this section describes the format the RRBA run will publish.
+
+`certs/rrba/<shard>.certs.gz` (gzip-compressed text, sorted by machine) hold one line per machine proven by busycoq's
+RRBA deciders (`RRBA.v`, by ccz181078; 7-state instance `coq/framework/RRBA72.v`). The RRBA run applies the cascade
+of `tools/rrba/configs.tsv` to its input list in chunks, one `tools/rrba/run_shard.sh` job per chunk (named
+`<letters><digits>`, e.g. `c0123`); shard `aNNN` holds the machines of stage A of the RRBA run proven in the chunks
+numbered `10*NNN` ... `10*NNN+9`, and a later stage with another cascade would use another letter. (These names live
+in `certs/rrba/` and are unrelated to the CTL shards of `certs/ctl/` or the main-scan shards of `certs/`.) Format
+(space-separated, the line of `dec.certs` that `run_shard.sh` wrote for the machine, unchanged):
+
+```
+<tm> <config> <minb0> <minb1> <n_skip> <loop1> <k> <maxT>
+```
+
+| field | meaning |
+|---|---|
+| `tm` | the machine, standard text format (7 groups, `---` = undefined transition) |
+| `config` | name of the deciding row of the cascade (`RL`, `RA`, `RB`, `RC4`); `docs/rrba_stage<STAGE>_configs.tsv` is the cascade of the stage (a copy of the run's `tools/rrba/configs.tsv`), and the six numbers must be that row's parameters |
+| `minb0 minb1` | the pair `min_b` (thresholds of `find_all_loop1` in `RRBA.v`) |
+| `n_skip` | the number of `preprocess` passes of `find_loop2` |
+| `loop1` | `1`: `loop1_as_loop2 = true` (`decide_loop1_spec'`, `rrba72_loop1_correct`); `0`: `false` (`decide_loop2_spec'`, `rrba72_loop2_correct`) |
+| `k` | the bound `k` of `decide_loop2` |
+| `maxT` | the step limit `maxT` of `decide_loop2` |
+
+Each line becomes one lemma `~halts (TM_from_str "<tm>") c0` proven with
+`rrba72_loop<1|2>_correct _ (<minb0>%nat, <minb1>%nat) <n_skip> <k> <maxT>%N` (coq/framework/README.md); the
+theorems hold for all arguments, so the values are hints: a wrong one makes `Qed` fail.
+
+As for the bouncers and the CTL machines, the proof files are not committed: `scripts/gen_rrba.py render` writes them
+to `_build/rrba/<shard>/<shard>_R<nnnn>.v` (the lemma lines are exactly those that `tools/rrba/rbatch.py` compiled in
+the run); the packing (sorted by estimated Qed time, files of about 120 s on the reference machine, at most 100 lemmas)
+is a deterministic function of the certificate lines. `certs/rrba/files.tsv` is the manifest (`file lemmas est_ms
+sha256`, plus `# machines <count> sha256 <hash>` and `# stage <letter> machines <count> sha256 <hash>`).
+`scripts/make_rrba_certs.py` builds this directory from the finished `run_shard.sh` output directories of a stage: only
+machines whose lemma compiled and passed `rbatch.py check` in the run (`decided.tsv`) get a line; a DECIDED machine
+whose lemma failed is left out and counted.
+
+**Chunk table.** `certs/rrba/chunks/<stage>.tsv` (header `chunk input input_sha256 decided proven`, tab-separated,
+sorted by chunk) has one row per input chunk of the stage: the number of input machines, the sha256 of the chunk's
+input list (one machine per line, in input order), the number of machines `rrba72` decided and the number proven
+(certificate lines). `scripts/gen_rrba.py check` (and therefore `scripts/check_sources.py`) requires that the proven
+counts of the chunks of every shard add up to its certificate lines. Like the CTL provenance, the table is
+documentation: the proofs do not depend on it.

@@ -202,6 +202,10 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
   configuration as arguments; a wrong parameter can only make `Qed` fail.
 - **Axioms**: the CTL allowlist (primitive integers and arrays and their specification axioms; `RRBA.v` keeps its
   hash tables in primitive arrays), checked by `scripts/check_log.py`.
+- **Publication**: the `dec.certs` line of every machine whose lemma compiled in the run (`scripts/make_rrba_certs.py`)
+  goes to `certs/rrba/`; the proof files are re-rendered from it by `scripts/gen_rrba.py` (manifest
+  `certs/rrba/files.tsv`) and verified like the bouncer and CTL files (`scripts/build.sh`, `verify` workflow). The
+  runner itself is rebuilt and regression-tested in CI (`rrba-tools` workflow, `tools/rrba/test/`).
 
 ## 2d. Halting sweep (not Coq-checked)
 

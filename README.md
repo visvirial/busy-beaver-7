@@ -210,8 +210,11 @@ therefore wider, but contains only primitive operations and their specifications
   `get_set_other`, `length_make`, `length_set`;
 - `Uint63.eqb_refl`, `eqb_correct`, `ltb_spec`, `add_spec`, `mod_spec`, `of_to_Z`.
 
-The RRBA files (busycoq's `RRBA.v` deciders, `coq/framework/RRBA72.v`, rendered by `tools/rrba/rbatch.py`) use the
-same primitive arrays and integers and are checked against the same allowlist as the CTL files.
+The RRBA files (busycoq's `RRBA.v` deciders, `coq/framework/RRBA72.v`, rendered by `tools/rrba/rbatch.py` during the
+run and by `scripts/gen_rrba.py` from `certs/rrba/` for publication, with the same lemma lines) use the same primitive
+arrays and integers and are checked against the same allowlist as the CTL files; CI also checks that `Print
+Assumptions` of `rrba72_loop1_correct` and `rrba72_loop2_correct` lists only axioms of this allowlist
+(`scripts/ci/check_assumptions.sh`).
 
 No classical or extensionality axiom is used. (`CTL.v` at the pinned commit `d7ff927` also needed `inj_pair2`,
 i.e. `Eqdep.Eq_rect_eq.eq_rect_eq`; the repository therefore uses `CTL.v` of the later upstream commit `4075252`,
@@ -242,6 +245,10 @@ certs/ctl/       <shard>.certs.gz, one CTL certificate per proven machine (shard
                  c(10*NNN) ... c(10*NNN+9), bNNN, cNNN and dNNN = stage B, C and D chunks likewise); files.tsv, the manifest of the CTL proof files (rendered into
                  _build/ctl/<shard>/<shard>_C<nnnn>.v, not committed); provenance/<stage>.tsv.gz, the decider
                  configuration, input chunk and Coq pass of every certificate
+certs/rrba/      (not yet populated) <shard>.certs.gz, one RRBA certificate per proven machine (shard aNNN = chunks
+                 10*NNN ... 10*NNN+9 of stage A of the RRBA run); files.tsv, the manifest of the RRBA proof files
+                 (rendered into _build/rrba/<shard>/<shard>_R<nnnn>.v, not committed); chunks/<stage>.tsv, the input
+                 and decided/proven counts of every run chunk; the cascade of a stage is docs/rrba_stage<STAGE>_configs.tsv
 halters/         halting holdouts: halters.tsv (main scan), halters_ext.tsv (2^34-step search on sampled machines),
                  halters_sweep.tsv (10^10-step simulation of all remaining holdouts), see halters/README.md
 tools/           the decider, independent checkers and the generators that produced this repository;
@@ -251,7 +258,8 @@ scripts/         make_certs.py (builds certs/ from the gpulin rows and the tcpla
                  coq/proofs/ from certs/), make_bouncer_certs.py (builds certs/bouncers/ from the bouncer run),
                  gen_bouncers.py (renders the bouncer proof files, manifest, locate), build.sh (compile + axiom
                  check), check_log.py, check_sources.py, make_halters_sweep.py (builds halters/halters_sweep.tsv from
-                 the halting sweep and its naive re-run), ci/ (helpers of the GitHub Actions workflows)
+                 the halting sweep and its naive re-run), make_ctl_certs.py / gen_ctl.py and make_rrba_certs.py /
+                 gen_rrba.py (the same for certs/ctl/ and certs/rrba/), ci/ (helpers of the GitHub Actions workflows)
 docs/method.md   decider specification, verification chain, review findings
 dev/             working sources as used (experiments, run orchestration, ops scripts); unmaintained archive, see dev/README.md
 LICENSE          MIT; LICENSES/busycoq-MIT.txt is busycoq's license (framework files are derived from it);
