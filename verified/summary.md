@@ -1,48 +1,27 @@
 # Continuous verification: ledger summary
 
-Updated 2026-12-09 19:17 UTC by run 48226927204.
+Updated 2026-12-10 12:20 UTC by run 48325644449.
 
 | | verified | total |
 |---|---|---|
-| proof files | 85364 | 85686 |
-| lemmas | 1059367 | 1060526 |
+| proof files | 103362 | 103734 |
+| lemmas | 1139010 | 1139985 |
 
-This run: 14541 files newly verified, 0 failed, 0 timed out or not started, 322 not reported, 0 deferred.
+This run: 17998 files newly verified, 0 failed, 0 timed out or not started, 372 not reported, 0 deferred.
 
-Measured speed this run: runner time / reference estimate = 0.78 (the planner factor; 14541 files, 393.8 core-hours).
+Measured speed this run: runner time / reference estimate = 0.56 (the planner factor; 17998 files, 438.4 core-hours).
 
 ## Planned but not reported (job lost; retried in the next run)
 
-- `ctl/c001/c001_C0040`
-- `ctl/c001/c001_C0041`
-- `ctl/c001/c001_C0042`
-- `ctl/c001/c001_C0043`
-- `ctl/c001/c001_C0047`
-- `ctl/c002/c002_C0002`
-- `ctl/c002/c002_C0003`
-- `ctl/c002/c002_C0057`
-- `ctl/c003/c003_C0049`
 - `ctl/c003/c003_C0061`
-- `ctl/c004/c004_C0050`
-- `ctl/c005/c005_C0046`
 - `ctl/c005/c005_C0050`
 - `ctl/c005/c005_C0051`
 - `ctl/c005/c005_C0052`
-- `ctl/c006/c006_C0060`
 - `ctl/c011/c011_C0045`
-- `ctl/c012/c012_C0032`
-- `ctl/c013/c013_C0046`
 - `ctl/c013/c013_C0048`
-- `ctl/c014/c014_C0042`
-- `ctl/c015/c015_C0059`
 - `ctl/c015/c015_C0063`
 - `ctl/c020/c020_C0039`
-- `ctl/c021/c021_C0042`
-- `ctl/c027/c027_C0045`
-- `ctl/c028/c028_C0063`
-- `ctl/c029/c029_C0050`
 - `ctl/c031/c031_C0083`
-- `ctl/c032/c032_C0071`
 - `ctl/c032/c032_C0077`
 - `ctl/c034/c034_C0077`
 - `ctl/c035/c035_C0078`
@@ -61,19 +40,11 @@ Measured speed this run: runner time / reference estimate = 0.78 (the planner fa
 - `ctl/c046/c046_C0073`
 - `ctl/c047/c047_C0074`
 - `ctl/c047/c047_C0075`
-- `ctl/c048/c048_C0083`
-- `ctl/c050/c050_C0065`
-- `ctl/c051/c051_C0066`
 - `ctl/c051/c051_C0073`
 - `ctl/c051/c051_C0074`
-- `ctl/c052/c052_C0066`
-- `ctl/c054/c054_C0072`
 - `ctl/c054/c054_C0074`
 - `ctl/c054/c054_C0075`
-- `ctl/c056/c056_C0039`
-- `ctl/c058/c058_C0061`
 - `ctl/c058/c058_C0071`
-- `ctl/c062/c062_C0067`
 - `ctl/c062/c062_C0074`
 - `ctl/c063/c063_C0065`
 - `ctl/c064/c064_C0082`
@@ -81,53 +52,34 @@ Measured speed this run: runner time / reference estimate = 0.78 (the planner fa
 - `ctl/c065/c065_C0071`
 - `ctl/c066/c066_C0068`
 - `ctl/c066/c066_C0069`
-- `ctl/c068/c068_C0063`
-- `ctl/c069/c069_C0067`
-- `ctl/c070/c070_C0056`
 - `ctl/c070/c070_C0063`
 - `ctl/c072/c072_C0067`
 - `ctl/c073/c073_C0064`
 - `ctl/c073/c073_C0065`
-- `ctl/c074/c074_C0065`
-- `ctl/c075/c075_C0056`
-- `ctl/c077/c077_C0071`
-- `ctl/c079/c079_C0059`
 - `ctl/c082/c082_C0059`
-- `ctl/c084/c084_C0020`
 - `ctl/c084/c084_C0032`
 - `ctl/c085/c085_C0084`
-- `ctl/c086/c086_C0054`
-- `ctl/c088/c088_C0037`
 - `ctl/c088/c088_C0041`
 - `ctl/c088/c088_C0042`
 - `ctl/c089/c089_C0034`
-- `ctl/c090/c090_C0041`
 - `ctl/c090/c090_C0046`
 - `ctl/c090/c090_C0047`
-- `ctl/c092/c092_C0214`
 - `ctl/c092/c092_C0221`
 - `ctl/c095/c095_C0056`
 - `ctl/c095/c095_C0057`
 - `ctl/c095/c095_C0058`
-- `ctl/c098/c098_C0052`
-- `ctl/c101/c101_C0045`
 - `ctl/c101/c101_C0078`
 - `ctl/c104/c104_C0074`
-- `ctl/c105/c105_C0052`
-- `ctl/c106/c106_C0033`
 - `ctl/c106/c106_C0037`
 - `ctl/c106/c106_C0038`
 - `ctl/c106/c106_C0039`
 - `ctl/c106/c106_C0040`
 - `ctl/c110/c110_C0063`
-- `ctl/c112/c112_C0043`
 - `ctl/c112/c112_C0045`
 - `ctl/c112/c112_C0046`
 - `ctl/c112/c112_C0047`
-- `ctl/c114/c114_C0040`
 - `ctl/c114/c114_C0042`
 - `ctl/c114/c114_C0043`
-- `ctl/c115/c115_C0059`
 - `ctl/c115/c115_C0073`
 - `ctl/c115/c115_C0074`
 - `ctl/c115/c115_C0075`
@@ -135,17 +87,10 @@ Measured speed this run: runner time / reference estimate = 0.78 (the planner fa
 - `ctl/c117/c117_C0074`
 - `ctl/c117/c117_C0075`
 - `ctl/c118/c118_C0066`
-- `ctl/c122/c122_C0039`
-- `ctl/c123/c123_C0064`
 - `ctl/c123/c123_C0073`
 - `ctl/c123/c123_C0074`
-- `ctl/c124/c124_C0049`
-- `ctl/c128/c128_C0040`
-- `ctl/c130/c130_C0047`
 - `ctl/c130/c130_C0056`
 - `ctl/c130/c130_C0057`
-- `ctl/c131/c131_C0046`
-- `ctl/c135/c135_C0069`
 - `ctl/c137/c137_C0042`
 - `ctl/c140/c140_C0082`
 - `ctl/c140/c140_C0083`
@@ -177,39 +122,94 @@ Measured speed this run: runner time / reference estimate = 0.78 (the planner fa
 - `ctl/c151/c151_C0104`
 - `ctl/c151/c151_C0105`
 - `ctl/c151/c151_C0106`
-- `ctl/c154/c154_C0054`
 - `ctl/c154/c154_C0071`
 - `ctl/c155/c155_C0054`
 - `ctl/c156/c156_C0063`
-- `ctl/c163/c163_C0062`
-- `ctl/c166/c166_C0036`
-- `ctl/c167/c167_C0048`
 - `ctl/c170/c170_C0048`
 - `ctl/c174/c174_C0120`
-- `ctl/c177/c177_C0052`
-- `ctl/c178/c178_C0050`
 - `ctl/c178/c178_C0054`
 - `ctl/c178/c178_C0055`
-- `ctl/c179/c179_C0049`
 - `ctl/c179/c179_C0060`
 - `ctl/c179/c179_C0061`
 - `ctl/c180/c180_C0054`
 - `ctl/c180/c180_C0060`
 - `ctl/c180/c180_C0061`
-- `ctl/c181/c181_C0064`
-- `ctl/c185/c185_C0053`
-- `ctl/c186/c186_C0049`
-- `ctl/c187/c187_C0042`
 - `ctl/c187/c187_C0046`
 - `ctl/c187/c187_C0047`
-- `ctl/c188/c188_C0047`
-- `ctl/c189/c189_C0050`
 - `ctl/c189/c189_C0055`
 - `ctl/c189/c189_C0056`
-- `ctl/c190/c190_C0051`
-- `ctl/c192/c192_C0055`
-- `ctl/c193/c193_C0042`
-- `ctl/c195/c195_C0064`
 - `ctl/c195/c195_C0077`
 - `ctl/c195/c195_C0078`
 - `ctl/c195/c195_C0079`
+- `ctl/c195/c195_C0080`
+- `ctl/c200/c200_C0039`
+- `ctl/c201/c201_C0055`
+- `ctl/c201/c201_C0056`
+- `ctl/c201/c201_C0057`
+- `ctl/c201/c201_C0058`
+- `ctl/c201/c201_C0059`
+- `ctl/c201/c201_C0060`
+- `ctl/c202/c202_C0039`
+- `ctl/c202/c202_C0040`
+- `ctl/c202/c202_C0041`
+- `ctl/c202/c202_C0042`
+- `ctl/c202/c202_C0043`
+- `ctl/c202/c202_C0044`
+- `ctl/c202/c202_C0045`
+- `ctl/c203/c203_C0057`
+- `ctl/c203/c203_C0058`
+- `ctl/c203/c203_C0059`
+- `ctl/c204/c204_C0043`
+- `ctl/c205/c205_C0051`
+- `ctl/c205/c205_C0052`
+- `ctl/c205/c205_C0053`
+- `ctl/c205/c205_C0054`
+- `ctl/c205/c205_C0055`
+- `ctl/c205/c205_C0056`
+- `ctl/c205/c205_C0057`
+- `ctl/c206/c206_C0075`
+- `ctl/c206/c206_C0076`
+- `ctl/c206/c206_C0077`
+- `ctl/c206/c206_C0078`
+- `ctl/c206/c206_C0079`
+- `ctl/c206/c206_C0080`
+- `ctl/c206/c206_C0081`
+- `ctl/c206/c206_C0082`
+- `ctl/c206/c206_C0083`
+- `ctl/c206/c206_C0084`
+- `ctl/c207/c207_C0060`
+- `ctl/c207/c207_C0061`
+- `ctl/c207/c207_C0062`
+- `ctl/c207/c207_C0063`
+- `ctl/c207/c207_C0064`
+- `ctl/c207/c207_C0065`
+- `ctl/c207/c207_C0066`
+- `ctl/c208/c208_C0048`
+- `ctl/c208/c208_C0049`
+- `ctl/c208/c208_C0050`
+- `ctl/c208/c208_C0051`
+- `ctl/c208/c208_C0052`
+- `ctl/c208/c208_C0053`
+- `ctl/c208/c208_C0054`
+- `ctl/c208/c208_C0055`
+- `ctl/c208/c208_C0056`
+- `ctl/c209/c209_C0045`
+- `ctl/c209/c209_C0046`
+- `ctl/c209/c209_C0047`
+- `ctl/c209/c209_C0048`
+- `ctl/c209/c209_C0049`
+- `ctl/c210/c210_C0044`
+- `ctl/c210/c210_C0045`
+- `ctl/c210/c210_C0046`
+- `ctl/c210/c210_C0047`
+- `ctl/c210/c210_C0048`
+- `ctl/c210/c210_C0049`
+- `ctl/c210/c210_C0050`
+- `ctl/c210/c210_C0051`
+- `ctl/c210/c210_C0052`
+- `ctl/c210/c210_C0053`
+- `ctl/c211/c211_C0061`
+- `ctl/c211/c211_C0062`
+- `ctl/c211/c211_C0063`
+- `ctl/c211/c211_C0064`
+- `ctl/c211/c211_C0065`
