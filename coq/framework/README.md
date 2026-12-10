@@ -272,3 +272,30 @@ memory in CI, and the files with the longest lemma of every stage and limit clas
 lets the heap grow to about twice that, so `scripts/build.sh` compiles CTL files with `OCAMLRUNPARAM=o=60`, which
 brings the four files above 3 GB down to 1.7-2.5 GB (time +2% to +9%). The 2*10^6 files are unchanged (at most
 2.1 GB in the sample).
+
+## busycoq's RRBA deciders for 7 states (`RRBA72.v`)
+
+The RRBA proof files (rendered by `tools/rrba/rbatch.py`) apply one of
+
+```coq
+rrba72_loop1_correct : forall tm (min_b : nat * nat) (n_skip k : nat) (maxT : N),
+  RRBA72.decide_loop2 tm (nat2int (fst min_b), nat2int (snd min_b)) 1 n_skip true (of_nat k) (of_N maxT) = true ->
+  ~ halts tm c0.
+rrba72_loop2_correct : (the same with loop1_as_loop2 = false)
+```
+
+`RRBA.v` is busycoq's file at the pinned commit `d7ff927`, used unmodified from the submodule (module functor `RRBA`,
+by ccz181078; busycoq's own BB(6) files `RRBAv*.v` instantiate it with `BB62`). `RRBA72.v` is new in this repository:
+`Module RRBA72 := RRBA BB72.` and the two theorems above, which restate `RRBA72.decide_loop1_spec'` /
+`RRBA72.decide_loop2_spec'` with `Individual72`'s `halts` and `c0`. The bridge is needed because `RRBA` applies the
+`TM` functor itself, so `RRBA72.TM.halts` is built from other (non-convertible) `step`/`multistep` inductives than
+`Individual72`'s; `halts_IR` goes through busycoq's `halts_halts'` (`halts'` is defined by the step function
+`multistep_c`, which is convertible across the two instances). The proof files import `Individual72` after `RRBA72`,
+so `~halts (TM_from_str "...") c0` resolves to `Individual72`'s names (checked with `Locate`), and the proof term only
+type-checks if it does.
+
+Assumptions of `rrba72_loop1_correct` and `rrba72_loop2_correct` (and so of every RRBA lemma): exactly the CTL
+allowlist, `PrimInt63.*`, the `PArray` primitives and their specification axioms and the `Uint63` specification axioms
+`eqb_refl`, `eqb_correct`, `ltb_spec`, `add_spec`, `mod_spec`, `of_to_Z` (`RRBA.v` keeps its hash tables in primitive
+arrays like `CTL.v`; `scripts/check_log.py` checks RRBA files against `CTL_ALLOWED`). No classical or extensionality
+axiom, no `inj_pair2`.

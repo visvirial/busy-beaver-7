@@ -69,7 +69,7 @@ fi
 LIB=$ROOT/_build/lib
 NEW=$ROOT/_build/lib.new
 rm -rf "$NEW"; mkdir -p "$NEW" "$ROOT/_build/proofs" "$ROOT/_build/logs"
-todo=(TC Individual Flip HashTable Bouncers DHTM); declare -A seen=()
+todo=(TC Individual Flip HashTable Bouncers DHTM RRBA); declare -A seen=()
 while [ ${#todo[@]} -gt 0 ]; do
   f=${todo[0]}; todo=("${todo[@]:1}")
   [ -n "${seen[$f]:-}" ] && continue; seen[$f]=1
@@ -81,7 +81,7 @@ while [ ${#todo[@]} -gt 0 ]; do
 done
 # CTL.v is busycoq's verify/CTL.v of commit 4075252 (a descendant of the pin that removes the axiom inj_pair2 from
 # CTL.v and changes nothing else); it is vendored as a framework file, so it must not be in the busycoq closure above
-FRAMEWORK=(BB72 Individual72 TC72 Chunk BP BPTC BouncersVM BouncersVM72 BouncersVMT72 BouncersT72I ChunkRun BouncersPF CTL CTL72 CTLIter72)
+FRAMEWORK=(BB72 Individual72 TC72 Chunk BP BPTC BouncersVM BouncersVM72 BouncersVMT72 BouncersT72I ChunkRun BouncersPF CTL CTL72 CTLIter72 RRBA72)
 # Chunk.v is generated; the committed file must be exactly the generator's output
 python3 "$ROOT/tools/gen_chunk.py" 10 "$NEW/Chunk.gen" || die "tools/gen_chunk.py failed"
 cmp -s "$NEW/Chunk.gen" "$ROOT/coq/framework/Chunk.v" || die "coq/framework/Chunk.v differs from tools/gen_chunk.py 10"

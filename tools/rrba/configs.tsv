@@ -1,0 +1,8 @@
+# RRBA cascade of the BB(7) run (postc2 sample, 2026-12-10/11). A machine is tried with each row in order until one
+# decides it. Columns: name, min_b (two ints), n_skip, loop1 (1: decide_loop1_spec', 0: decide_loop2_spec'), k,
+# maxT, CPU-time limit per machine in seconds (the runner gives up on that row after it; the Coq lemma has no limit).
+#name	minb0	minb1	n_skip	loop1	k	maxT	limit_s
+RL	8	16	1	1	0	1000	30
+RA	0	16	0	0	5	1000	30
+RB	0	16	0	0	6	3000	20
+RC4	0	16	1	0	6	10000	4

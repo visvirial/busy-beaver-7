@@ -210,6 +210,9 @@ therefore wider, but contains only primitive operations and their specifications
   `get_set_other`, `length_make`, `length_set`;
 - `Uint63.eqb_refl`, `eqb_correct`, `ltb_spec`, `add_spec`, `mod_spec`, `of_to_Z`.
 
+The RRBA files (busycoq's `RRBA.v` deciders, `coq/framework/RRBA72.v`, rendered by `tools/rrba/rbatch.py`) use the
+same primitive arrays and integers and are checked against the same allowlist as the CTL files.
+
 No classical or extensionality axiom is used. (`CTL.v` at the pinned commit `d7ff927` also needed `inj_pair2`,
 i.e. `Eqdep.Eq_rect_eq.eq_rect_eq`; the repository therefore uses `CTL.v` of the later upstream commit `4075252`,
 which proves the same lemmas without it, see coq/framework/README.md.)
@@ -227,6 +230,8 @@ coq/framework/   BB72.v, Individual72.v, TC72.v: 7-state instantiation of busyco
                  ChunkRun.v, BouncersPF.v: the bouncer checker with the chunked n0 prefix;
                  CTL.v (busycoq 4075252, unchanged), CTL72.v: busycoq's CTL deciders for 7 states;
                  CTLIter72.v: the same FAR deciders with a memory-bounded fuel iterator
+                 RRBA72.v: busycoq's RRBA deciders (RRBA.v, unmodified submodule file) for 7 states, with
+                 Individual72 statements
                  (see coq/framework/README.md)
 coq/proofs/      <shard>/<shard>_B<nnnn>.v, proof files rendered from certs/ (see coq/proofs/README.md)
 certs/           <shard>.tsv, one row per proven machine: gpulin certificate + Coq budget (see certs/README.md)
@@ -241,6 +246,7 @@ halters/         halting holdouts: halters.tsv (main scan), halters_ext.tsv (2^3
                  halters_sweep.tsv (10^10-step simulation of all remaining holdouts), see halters/README.md
 tools/           the decider, independent checkers and the generators that produced this repository;
                  tools/bouncers/: the bouncer decider bouncer7, its prefilter bpf and the scripts of the bouncer run
+                 tools/rrba/: the RRBA runner rrba72 (Coq extraction of RRBA72.v) and the scripts of the RRBA run
 scripts/         make_certs.py (builds certs/ from the gpulin rows and the tcplan budgets), gen_bitpack.py (renders
                  coq/proofs/ from certs/), make_bouncer_certs.py (builds certs/bouncers/ from the bouncer run),
                  gen_bouncers.py (renders the bouncer proof files, manifest, locate), build.sh (compile + axiom

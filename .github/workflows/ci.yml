@@ -57,7 +57,7 @@ jobs:
       - name: No private paths or host names
         run: scripts/ci/check_private.sh .
 
-      - name: Build busycoq dependencies and the framework (BB72, Individual72, TC72, Chunk, BP, BPTC, Bouncers*, ChunkRun, CTL, CTL72, CTLIter72)
+      - name: Build busycoq dependencies and the framework (BB72, Individual72, TC72, Chunk, BP, BPTC, Bouncers*, ChunkRun, CTL, CTL72, CTLIter72, RRBA72)
         run: scripts/build.sh -j 4 --framework-only
 
       - name: "Print Assumptions of the bouncer checkers (verify_bouncer_t72i_correct, verify_bouncer_pf72i_correct, ...) must be closed"

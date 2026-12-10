@@ -191,6 +191,18 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
   (`EST_T_STAGE`, fitted on the stage-C Coq check: 9.8 s per lemma on average with the printed limits), stage-D
   files at most 5 (27.8 s per lemma).
 
+## 2c'. RRBA machines (busycoq's RRBA deciders)
+
+- **Decider**: busycoq's `RRBA.v` (`decide_loop2`, by ccz181078), run as OCaml extracted from the very Coq function
+  the lemmas evaluate (`tools/rrba/extract/RRBA72x.v`, `tools/rrba/build.sh`), in a cascade of four parameter sets
+  (`tools/rrba/configs.tsv`: RL = loop1 with `min_b` (8, 16), RA, RB, RC4 = loop2 with `k` 5/6 and `maxT` up to 10^4)
+  with a CPU-time limit per machine and configuration (`tools/rrba/run_shard.sh`).
+- **Coq**: `rrba72_loop1_correct` / `rrba72_loop2_correct` of `coq/framework/RRBA72.v` (`Module RRBA72 := RRBA BB72.`
+  plus a bridge to `Individual72`'s `halts`, see coq/framework/README.md), with the parameters of the deciding
+  configuration as arguments; a wrong parameter can only make `Qed` fail.
+- **Axioms**: the CTL allowlist (primitive integers and arrays and their specification axioms; `RRBA.v` keeps its
+  hash tables in primitive arrays), checked by `scripts/check_log.py`.
+
 ## 2d. Halting sweep (not Coq-checked)
 
 `tools/haltsim.c` simulated each of the 11,982,511 machines of the stage-A input (all holdouts that are neither
