@@ -111,7 +111,9 @@ that were left after the bouncer stages 1 and 2, the CTL stages and the halters,
 2^22 cells, records up to 8 GiB and at most 1000 candidates per machine. Its certificates carry the prefix
 parameters (`bouncer7 --pf`) and are proven with `verify_bouncer_pf72i_correct`. `certs/bouncers/c2_NN.certs.gz`
 (`c2_00` ... `c2_89`) holds the lines of the slices `cNN00` ... `cNN99`, slice by slice in the decider's order; a
-group without any proven machine has no file. No stage-3 machine has a stage-1 or stage-2 certificate.
+group without any proven machine has no file. No stage-3 machine has a stage-1 or stage-2 certificate. Run C2
+decided {{C2_DECIDED}} machines, and the lemma of every one of them compiled in its Coq pass: {{C2_PROVEN}} machines
+in {{C2_CERT_FILES}} files, rendered into {{C2_FILES}} proof files.
 
 ## CTL certificates (`certs/ctl/`)
 

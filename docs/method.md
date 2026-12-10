@@ -109,16 +109,31 @@ same state at the same end and the new symbolic tape is a special case of the ol
   Stage 2 ran on the 2,419,091 machines that stage 1 left undecided with at least 5,000 tape records and at most
   200 bouncer candidates, with a budget of 10^9 steps and 2^20 cells and at most 100 candidates per machine (the
   same prefilter first). It decided 83,381 more machines.
+  Stage 3 (run C2, `tools/bouncers/run_shard.sh s5`) ran on the 11,491,770 machines left after stages 1 and 2, the
+  CTL stages A-D and the halters, cut into 9,000 slices `c0000` ... `c8999`, with a budget of 10^10 steps and 2^22
+  cells, tape records up to 8 GiB and at most 1000 candidates per machine (the same prefilter first; it kept
+  {{C2_BPF_SURVIVORS}} machines, {{C2_BPF_SURVIVORS_PCT}}). It decided {{C2_DECIDED}} more machines
+  ({{C2_DECIDED_PCT}}); `bouncer7 --pf` also wrote the prefix parameters of the stage-3 checker (below). No decided
+  machine halts within the budget ({{C2_HALT}} halters among the decider's results, as expected after the halting
+  sweep). As in stages 1 and 2, every slice was also checked by a spot check of the prefilter (3 dropped machines per
+  slice re-run without it: none decided) and by `certsim`, an independent simulator, on 2 certificates per slice for
+  at least 10^10 steps: {{C2_CERTSIM_NOHALT}} of {{C2_CERTSIM}} consistent with the certificate to the end,
+  {{C2_CERTSIM_TAPE}} consistent until `certsim`'s fixed tape of 2^25 cells was exhausted, none contradicting it.
 - **Coq**: `verify_bouncer_t72i_correct` (`coq/framework/BouncersT72I.v`): the same certificate semantics as
   `verify_bouncer`, reimplemented with structural `Fixpoint`s over binary step counts so that `vm_compute` evaluates
   it in time linear in the steps (busycoq's `Program`/well-founded definitions are exponential under `vm_compute`),
   with the machine and its mirror image tabulated once. Soundness is proven from `Bouncers.v`'s own lemmas; unlike
   busycoq's `verify_bouncer_correct` it needs no functional extensionality, so the lemmas are axiom-free.
+  Stage-3 lemmas use `verify_bouncer_pf72i_correct` (`coq/framework/BouncersPF.v`): the same check, except that the
+  `n0` concrete steps of the prefix run over 10-cell chunks; the parameters `m k nl nr` that say how the prefix is
+  computed are hints like the others, and the theorem holds for all of their values (also axiom-free).
 - **Proof files** are rendered from the certificates (`scripts/gen_bouncers.py`), not committed; the manifest
   `certs/bouncers/files.tsv` pins the sha256 of every rendered file. Every one of the 351,200 stage-1 lemmas was
   compiled in the bouncer run on the compute hosts (files of 30 lemmas) and again, in the repository layout, with
   `scripts/build.sh` before the commit. Every one of the 83,381 stage-2 lemmas was compiled in the bouncer run
   (files of 10 lemmas, the same checker and lemma text); The stage-2 files were compiled in full before publication, split over several machines by file list; the logs were checked with scripts/check_log.py.
+  Every one of the {{C2_PROVEN}} stage-3 lemmas was compiled in the Coq pass of run C2 (files of 4 lemmas, the same
+  checker and lemma text; {{C2_QED_AVG_S}} s per lemma on average, at most {{C2_QED_MAX_S}} s); {{C2_REBUILD}}
 
 ## 2c. CTL machines (stages A, B, C and D of the CTL run)
 
