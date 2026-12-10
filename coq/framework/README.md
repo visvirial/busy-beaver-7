@@ -235,3 +235,40 @@ Assumptions of `decide_nonhalt_spec` (and so of every CTL lemma): `PrimInt63.*`,
 specification axioms (`get_make`, `get_set_same`, `get_set_other`, `length_make`, `length_set`) and the `Uint63`
 specification axioms `eqb_refl`, `eqb_correct`, `ltb_spec`, `add_spec`, `mod_spec`, `of_to_Z`
 (`scripts/check_log.py`, `CTL_ALLOWED`).
+
+## Memory-bounded FAR iteration (`CTLIter72.v`)
+
+`CTLIter72.v` is new in this repository (not derived from busycoq). Heavy CTL lemmas (a FAR certificate,
+`CPS_LRU_FAR`, `RWL_mod_FAR` or `RNGS_mod_QSym_FAR`, with `maxT >= 2*10^7`, i.e. the certificates whose limits were
+raised 10 or 100 times; `scripts/gen_ctl.py`, `CPS_MIN_MAXT`) apply
+
+```coq
+decide_nonhalt_cps_spec : forall tm arg, decide_nonhalt_cps tm arg = true -> ~ halts' tm c0
+```
+
+instead of `decide_nonhalt_spec`, with the same arguments. Why: `CTL.v`'s `FAR_decide_nonhalt` runs its closure step
+`FAR_step` with `Eqb.N_iter_until`, which recurses as `Pos_iter_until f (Pos_iter_until f x T0) T0`. Every VM frame
+of that recursion keeps its argument (an old FAR state) alive until the inner call returns, and the FAR state holds
+its hash tables in persistent arrays (`PArray`): while an old version of an array is alive, every later update is
+kept as a diff. The memory of `vm_compute` therefore grows with the total number of hash-table updates, not with the
+size of the final state: proof files with a `maxT 2*10^7` lemma needed up to 6.6 GB and with a `maxT 2*10^8` lemma
+up to 10.6 GB of peak RSS (one such closure needs 0.8 to 1.3 GB as native OCaml).
+
+`CTLIter72.v` defines `N_iter_cps`, which applies the same step function the same number of times in the same order
+but passes the state forward only in tail position (continuation-passing), so old versions become garbage
+(`N_iter_cps_spec`: an invariant preserved by the step holds for the result, the analogue of `Eqb.N_iter_until_spec`);
+the functor `FARIter` is `CTL.v`'s `FAR_decide_nonhalt` with `N_iter_cps` in place of `N_iter_until`, and its
+`decide_nonhalt_spec` is proven from busycoq's own `FAR.init_WF` and `FAR.upd_spec`, exactly as `CTL.v`'s
+`decide_spec`. `decide_nonhalt_cps` is `CTL.v`'s `decide_nonhalt` with `FAR_x.FAR_decide_nonhalt` replaced by
+`FARI_x.decide_nonhalt` in its three FAR branches (identical arguments; the other constructors call
+`decide_nonhalt` itself), and `decide_nonhalt_cps_spec` repeats `decide_nonhalt_spec`'s proof for those branches
+(`map_nonhalt`, `inv_map_nonhalt_c0`). Nothing else changes: same tape languages, same limits, same result.
+`Print Assumptions` lists the same primitive integer/array axioms as `decide_nonhalt_spec` (within `CTL_ALLOWED`).
+
+Measured on a sample of 31 files (Coq 8.20.1, one coqc per file; the heaviest files of the plan jobs that ran out of
+memory in CI, and the files with the longest lemma of every stage and limit class), peak RSS before -> after:
+`maxT 2*10^8` files 4.4-10.6 GB -> 2.3-3.8 GB; `maxT 2*10^7` files 1.5-6.6 GB -> 1.4-3.2 GB; compile time unchanged
+(within 5%). What remains is live data (the closure has millions of events); the OCaml GC's default space overhead
+lets the heap grow to about twice that, so `scripts/build.sh` compiles CTL files with `OCAMLRUNPARAM=o=60`, which
+brings the four files above 3 GB down to 1.7-2.5 GB (time +2% to +9%). The 2*10^6 files are unchanged (at most
+2.1 GB in the sample).

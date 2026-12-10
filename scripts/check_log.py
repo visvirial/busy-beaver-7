@@ -31,6 +31,8 @@ comment, exactly the import line of gen_ctl.py, then for i = 1, 2, ... the two l
     Lemma nh_<i>: ~halts (TM_from_str "<7-state TM>") c0.
     Proof. rewrite halts_halts'. apply (decide_nonhalt_spec _ (<constructor> <n> ...)). vm_cast_no_check (eq_refl true). Time Qed.
 (constructor and arity as in scripts/gen_ctl.py) and finally  Definition ALL := (nh_1, ..., nh_k). Print Assumptions ALL.
+A CTL file may have the second import line  From BusyCoq Require Import CTLIter72.  (gen_ctl.py: HDR_CPS); then a proof
+line may also apply decide_nonhalt_cps_spec instead of decide_nonhalt_spec (same arguments, same allowlist).
 Their log must contain exactly one assumptions block whose axioms are all in CTL_ALLOWED: the primitive integer and
 array operations and the axioms that specify them in Coq's standard library (busycoq's CTL.v uses PArray hash tables
 and Uint63 arithmetic): PrimInt63.*, PArray.{array, make, get, set, length, get_make, get_set_same, get_set_other,
@@ -55,9 +57,12 @@ CTL_ALLOWED = re.compile(r'^(PrimInt63\.[A-Za-z0-9_]+|PArray\.(?:array|make|get|
                          r'get_set_other|length_make|length_set)|Uint63\.(?:eqb_refl|eqb_correct|ltb_spec|add_spec|'
                          r'mod_spec|of_to_Z))$')
 C_IMPORTS = ['From BusyCoq Require Import CTL72.']
+C_IMPORT_CPS = 'From BusyCoq Require Import CTLIter72.'
 C_LEMMA = re.compile(r'^Lemma nh_(\d+): ~halts \(TM_from_str "(' + TM + r')"\) c0\.$')
-C_PROOF = re.compile(r"^Proof\. rewrite halts_halts'\. apply \(decide_nonhalt_spec _ \((" + '|'.join(gen_ctl.ARITY) +
-                     r")((?: (?:0|[1-9]\d{0,17}))+)\)\)\. vm_cast_no_check \(eq_refl true\)\. Time Qed\.$")
+C_PROOF_RE = (r"^Proof\. rewrite halts_halts'\. apply \(%s _ \((" + '|'.join(gen_ctl.ARITY) +
+              r")((?: (?:0|[1-9]\d{0,17}))+)\)\)\. vm_cast_no_check \(eq_refl true\)\. Time Qed\.$")
+C_PROOF = re.compile(C_PROOF_RE % 'decide_nonhalt_spec')
+C_PROOF_CPS = re.compile(C_PROOF_RE % '(?:decide_nonhalt_spec|decide_nonhalt_cps_spec)')
 B_IMPORTS = ['From BusyCoq Require Import BouncersT72I.', 'From BusyCoq Require Import Individual72.',
              'Require Import String NArith List. Import ListNotations. Open Scope string.']
 PAIRS = r'\[(?:\(\d+, \d+\)(?:; \(\d+, \d+\))*)?\]'     # may be empty: []%N
@@ -116,10 +121,14 @@ def ctl_source(lines, bad):
         bad.append('line %d: the imports are not those of scripts/gen_ctl.py' % (i + 1))
         return []
     i += len(C_IMPORTS)
+    proof_re = C_PROOF
+    if i < len(lines) and lines[i] == C_IMPORT_CPS:
+        proof_re = C_PROOF_CPS
+        i += 1
     names = []
     while i + 1 < len(lines) and lines[i].startswith('Lemma nh_'):
         k = len(names) + 1
-        lm, pf = C_LEMMA.match(lines[i]), C_PROOF.match(lines[i + 1])
+        lm, pf = C_LEMMA.match(lines[i]), proof_re.match(lines[i + 1])
         if not (lm and pf) or lm.group(1) != str(k) or len(pf.group(2).split()) != gen_ctl.ARITY[pf.group(1)]:
             bad.append('line %d: lemma %d is not of the generated two-line form' % (i + 1, k))
             return names

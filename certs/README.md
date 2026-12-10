@@ -130,7 +130,11 @@ These `bNNN` names are unrelated to the main-scan shards of `certs/`. Format (sp
 (constructors of `DeciderParameter` in busycoq's `CTL.v`; `maxT`/`maxS` are step and size limits of the Coq run,
 `bsz`/`bmaxT` the block size and its simulation limit, the others parameters of the tape language). Each line
 becomes one lemma `~halts (TM_from_str "<tm>") c0` proven with `decide_nonhalt_spec _ (<constructor> <n> ...)`; all
-values are hints, a wrong one makes `Qed` fail.
+values are hints, a wrong one makes `Qed` fail. A FAR certificate (`CPS_LRU_FAR`, `RWL_mod_FAR`, `RNGS_mod_QSym_FAR`)
+with `maxT >= 2*10^7` (the limits raised 10 or 100 times) is proven with `decide_nonhalt_cps_spec` of
+`coq/framework/CTLIter72.v` instead (same arguments, same FAR closure with a memory-bounded fuel iterator, see
+coq/framework/README.md); its file imports `CTLIter72` as well. 4,909 files contain such a lemma (149 of stage B,
+1,936 of stage C, 2,824 of stage D); all other files are rendered exactly as before.
 
 As for the bouncers, the proof files are not committed: `scripts/gen_ctl.py render` writes them to `_build/ctl/`;
 the packing (sorted by estimated Qed time, files of about 120 s on the reference machine, at most 100 lemmas) is a

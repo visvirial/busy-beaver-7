@@ -175,7 +175,12 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
   deciding configuration; every machine decided by stage C has a certificate.
 - **Coq**: `decide_nonhalt_spec` from `CTL.v` (unmodified upstream file, commit `4075252`; this version is
   axiom-free apart from primitive integers and arrays) instantiated by `coq/framework/CTL72.v`
-  (`Module CTLDecider72 := CTLDecider BB72.`, derived from upstream `CTL62.v`).
+  (`Module CTLDecider72 := CTLDecider BB72.`, derived from upstream `CTL62.v`). Lemmas with a FAR certificate and
+  `maxT >= 2*10^7` (the raised-limit retries and the stage-C rescue) use `decide_nonhalt_cps_spec` of
+  `coq/framework/CTLIter72.v`: the same FAR closure, run by a continuation-passing fuel iterator instead of
+  `Eqb.N_iter_until`, whose recursion keeps old persistent-array versions alive in the VM so that memory grows with
+  the work (up to 9.7 GB for one `maxT 2*10^8` lemma); its soundness proof reuses `CTL.v`'s `FAR.upd_spec` and
+  `FAR.init_WF` (see coq/framework/README.md).
 - **Proof files** are rendered from the certificates (`scripts/gen_ctl.py`), not committed; the manifest
   `certs/ctl/files.tsv` pins the sha256 of every rendered file. Every lemma was compiled in the CTL run on the compute
   hosts (files of 40 lemmas for the first pass, 10 for the retries; the same lemma statement, proof by busycoq's

@@ -44,6 +44,18 @@ likewise have
     CTL72.v <sha256>
     busycoq <commit>
     coq <first line of `coqc --print-version`>
+except the CTL files that gen_ctl.py renders with coq/framework/CTLIter72.v (gen_ctl.file_is_cps: at least one heavy
+FAR lemma), which have
+    bb7-verify-key v6-ctl-cps
+    proof <sha256 of the rendered .v, as listed in certs/ctl/files.tsv>
+    BB72.v <sha256>
+    Individual72.v <sha256>
+    CTL.v <sha256>
+    CTL72.v <sha256>
+    CTLIter72.v <sha256>
+    busycoq <commit>
+    coq <first line of `coqc --print-version`>
+(so adding CTLIter72.v changed the keys of exactly those files; every other CTL key is unchanged)
 (scripts/build.sh renders a bouncer or CTL file only if its sha256 equals the manifest, so the key covers the compiled
 text; scripts/check_sources.py checks the manifest against the rendering of certs/bouncers/). A file whose
 key is in the ledger was compiled by that exact Coq on exactly these sources and passed scripts/check_log.py; any
@@ -79,6 +91,7 @@ FRAMEWORK = ('BB72.v', 'Individual72.v', 'TC72.v', 'Chunk.v', 'BP.v', 'BPTC.v')
 FRAMEWORK_BOUNCER = ('BB72.v', 'Individual72.v', 'BouncersVM.v', 'BouncersVM72.v', 'BouncersVMT72.v', 'BouncersT72I.v')
 FRAMEWORK_BOUNCER_PF = FRAMEWORK_BOUNCER + ('Chunk.v', 'ChunkRun.v', 'BouncersPF.v')
 FRAMEWORK_CTL = ('BB72.v', 'Individual72.v', 'CTL.v', 'CTL72.v')
+FRAMEWORK_CTL_CPS = FRAMEWORK_CTL + ('CTLIter72.v',)
 HEADER = 'key\tfile\tlemmas\tseconds\tdate\trun\n'
 
 
@@ -129,10 +142,14 @@ def keys(root, coq_version):
             res.append(('bouncers/' + fid, hashlib.sha256(text.encode()).hexdigest(), n, est_ms))
     man, _, _ = gen_ctl.read_manifest(root)
     if man:
-        fwc = ''.join('%s %s\n' % (f, sha(os.path.join(root, 'coq', 'framework', f))) for f in FRAMEWORK_CTL)
-        tailc = fwc + 'busycoq %s\ncoq %s\n' % (busycoq_commit(root), coq_version.strip().split('\n')[0])
+        tailsc = {}
+        for cps, fws, tag in ((False, FRAMEWORK_CTL, 'v4-ctl'), (True, FRAMEWORK_CTL_CPS, 'v6-ctl-cps')):
+            fwc = ''.join('%s %s\n' % (f, sha(os.path.join(root, 'coq', 'framework', f))) for f in fws)
+            tailsc[cps] = (tag, fwc + 'busycoq %s\ncoq %s\n' % (busycoq_commit(root), coq_version.strip().split('\n')[0]))
+        cps_files = gen_ctl.cps_files(root)
         for fid, (n, est_ms, h) in sorted(man.items()):
-            text = 'bb7-verify-key v4-ctl\nproof %s\n' % h + tailc
+            tag, tailc = tailsc[fid in cps_files]
+            text = 'bb7-verify-key %s\nproof %s\n' % (tag, h) + tailc
             res.append(('ctl/' + fid, hashlib.sha256(text.encode()).hexdigest(), n, est_ms))
     return res
 

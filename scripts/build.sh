@@ -81,7 +81,7 @@ while [ ${#todo[@]} -gt 0 ]; do
 done
 # CTL.v is busycoq's verify/CTL.v of commit 4075252 (a descendant of the pin that removes the axiom inj_pair2 from
 # CTL.v and changes nothing else); it is vendored as a framework file, so it must not be in the busycoq closure above
-FRAMEWORK=(BB72 Individual72 TC72 Chunk BP BPTC BouncersVM BouncersVM72 BouncersVMT72 BouncersT72I ChunkRun BouncersPF CTL CTL72)
+FRAMEWORK=(BB72 Individual72 TC72 Chunk BP BPTC BouncersVM BouncersVM72 BouncersVMT72 BouncersT72I ChunkRun BouncersPF CTL CTL72 CTLIter72)
 # Chunk.v is generated; the committed file must be exactly the generator's output
 python3 "$ROOT/tools/gen_chunk.py" 10 "$NEW/Chunk.gen" || die "tools/gen_chunk.py failed"
 cmp -s "$NEW/Chunk.gen" "$ROOT/coq/framework/Chunk.v" || die "coq/framework/Chunk.v differs from tools/gen_chunk.py 10"
@@ -150,7 +150,12 @@ fi
 # the bouncer files have Definitions of up to ~300 kB on one line; coqc built with OCaml 4.x can overflow the default
 # 8 MB stack while elaborating them, so raise the stack limit (as far as allowed)
 ulimit -s unlimited 2>/dev/null || ulimit -s "$(ulimit -H -s)" 2>/dev/null || true
-export ROOT LIB COQC TLIM STOP_AFTER HARD_END
+# CTL files: the FAR closure of a heavy lemma keeps millions of hash-table entries alive during vm_compute; with the
+# OCaml GC's default space overhead the heap grows to about twice that, so CTL files are compiled with a lower one
+# (OCAMLRUNPARAM o=60: no measurable slowdown, peak RSS of the heaviest files 25-45% lower; see
+# coq/framework/README.md, CTLIter72.v). CTL_OCAMLRUNPARAM overrides it (empty: the default GC settings).
+CTL_OCAMLRUNPARAM=${CTL_OCAMLRUNPARAM-o=60}
+export ROOT LIB COQC TLIM STOP_AFTER HARD_END CTL_OCAMLRUNPARAM
 one() {
   src=$1
   case "$src" in
@@ -171,10 +176,12 @@ one() {
     left=$((HARD_END - t0)); [ "$left" -lt 1 ] && left=1
     if [ "$lim" -eq 0 ] || [ "$left" -lt "$lim" ]; then lim=$left; fi
   fi
+  envp=()
+  case "$rel" in ctl/*) [ -n "$CTL_OCAMLRUNPARAM" ] && envp=(env "OCAMLRUNPARAM=$CTL_OCAMLRUNPARAM") ;; esac
   if [ "$lim" -gt 0 ]; then
-    timeout -k 30 "$lim" "$COQC" -q -noglob -Q "$LIB" BusyCoq -o "$out" "$src" > "$log" 2>&1 || rc=$?
+    timeout -k 30 "$lim" "${envp[@]}" "$COQC" -q -noglob -Q "$LIB" BusyCoq -o "$out" "$src" > "$log" 2>&1 || rc=$?
   else
-    "$COQC" -q -noglob -Q "$LIB" BusyCoq -o "$out" "$src" > "$log" 2>&1 || rc=$?
+    "${envp[@]}" "$COQC" -q -noglob -Q "$LIB" BusyCoq -o "$out" "$src" > "$log" 2>&1 || rc=$?
   fi
   echo "EXIT $rc" >> "$log"
   st=FAIL; msg="coqc exit $rc"

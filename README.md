@@ -159,7 +159,9 @@ Proof. rewrite halts_halts'. apply (decide_nonhalt_spec _ (<decider> <n> ...)). 
 
 `decide_nonhalt_spec : decide_nonhalt tm arg = true -> ~halts' tm c0` is busycoq's (`CTL.v`, by ccz181078): one
 checker for a family of closed-tape-language deciders (FAR with CPS/LRU, RWL_mod or RNGS_mod languages, and CTL after a
-middle-in-the-middle simulation), instantiated for 7 states by `coq/framework/CTL72.v`; `halts_halts'` (busycoq)
+middle-in-the-middle simulation), instantiated for 7 states by `coq/framework/CTL72.v`; lemmas with a FAR certificate
+and `maxT >= 2*10^7` apply `decide_nonhalt_cps_spec` of `coq/framework/CTLIter72.v` instead (the same FAR closure with a
+memory-bounded fuel iterator, same arguments and allowlist); `halts_halts'` (busycoq)
 rewrites the statement into the form of the decider. The statement is the same as above: `halts`, `c0` and
 `TM_from_str` are those of `Individual72`. `<decider> <n> ...` is a constructor of busycoq's `DeciderParameter` with
 its numeric parameters, exactly as ccz181078's decider (`main.cpp to_coq`, github.com/ccz181078/TM) prints it; the
@@ -223,7 +225,8 @@ coq/framework/   BB72.v, Individual72.v, TC72.v: 7-state instantiation of busyco
                  Chunk.v, BP.v, BPTC.v: the bitpack checker;
                  BouncersVM.v, BouncersVM72.v, BouncersVMT72.v, BouncersT72I.v: the bouncer checker;
                  ChunkRun.v, BouncersPF.v: the bouncer checker with the chunked n0 prefix;
-                 CTL.v (busycoq 4075252, unchanged), CTL72.v: busycoq's CTL deciders for 7 states
+                 CTL.v (busycoq 4075252, unchanged), CTL72.v: busycoq's CTL deciders for 7 states;
+                 CTLIter72.v: the same FAR deciders with a memory-bounded fuel iterator
                  (see coq/framework/README.md)
 coq/proofs/      <shard>/<shard>_B<nnnn>.v, proof files rendered from certs/ (see coq/proofs/README.md)
 certs/           <shard>.tsv, one row per proven machine: gpulin certificate + Coq budget (see certs/README.md)
@@ -315,7 +318,7 @@ files of about 300 s. Rendering them writes about 2.8 GB more. All 10,602 stage-
 1. checks that `busycoq/` is at the pinned commit `d7ff927b8c5d89e46ddaf947b25c2d404c56eccb`
    (override with `ALLOW_UNPINNED=1`, not acceptable for the claims);
 2. copies the dependency closure of `TC.v`, `Individual.v`, `Bouncers.v` and `DHTM.v` from `busycoq/verify/` together
-   with the twelve files of `coq/framework/` (including the vendored `CTL.v`, which must not be in that closure) into `_build/lib/` and compiles it under the logical prefix `BusyCoq` (it first
+   with the fifteen files of `coq/framework/` (including the vendored `CTL.v`, which must not be in that closure) into `_build/lib/` and compiles it under the logical prefix `BusyCoq` (it first
    regenerates `Chunk.v` with `tools/gen_chunk.py` and requires byte equality);
 3. runs `scripts/check_sources.py`: `coq/proofs/` must be byte-identical to `scripts/gen_bitpack.py`'s rendering
    of `certs/` (no missing, extra or edited file), and, re-derived from the files themselves, the machines in
@@ -369,7 +372,8 @@ busycoq at the pinned submodule commit.
 
 The **verification key** of a proof file is the sha256 over its `.v`, the six framework files of the bitpack checker
 (for bouncer files: the sha256 of the rendered `.v` from the manifest and the six framework files they depend on,
-`BB72`, `Individual72` and the four bouncer files), the pinned busycoq commit and the Coq version string (exact
+`BB72`, `Individual72` and the four bouncer files; for CTL files: the rendered `.v` from the manifest and `BB72`,
+`Individual72`, `CTL`, `CTL72`, plus `CTLIter72` for the files that use it), the pinned busycoq commit and the Coq version string (exact
 definition in `scripts/ci/ledger.py`; the keys of the earlier `TC.v` proof files, format v1, also covered their
 `.idx` files). Any change of any
 of these gives a new key, so the file is verified again. The **ledger** is
