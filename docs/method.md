@@ -207,7 +207,7 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
   `certs/rrba/files.tsv`) and verified like the bouncer and CTL files (`scripts/build.sh`, `verify` workflow). The
   runner itself is rebuilt and regression-tested in CI (`rrba-tools` workflow, `tools/rrba/test/`).
 
-## 2d. Halting sweep (not Coq-checked)
+## 2d. Halting sweep (simulation; the Coq proofs of these halters are in 2e)
 
 `tools/haltsim.c` simulated each of the 11,982,511 machines of the stage-A input (all holdouts that are neither
 proven by the bitpack or bouncer checker nor listed as halters) from the blank tape for at most 10^10 steps.
@@ -232,6 +232,25 @@ proven by the bitpack or bouncer checker nor listed as halters) from the blank t
   cover the input exactly, that every machine is in the input, that `tools/hcanon.c` gives the canonical form equal
   to the machine string, and that no machine is already in `halters.tsv` or `halters_ext.tsv` with a different
   step count. The numbers are in halters/README.md.
+
+## 2e. Halting proofs (Coq)
+
+Every machine of the three halter tables (`halters/halters.tsv`, `halters_ext.tsv`, `halters_sweep.tsv`) is also
+proven to halt in Coq.
+
+- **Coq**: `bp_HALT_spec tm p : bp_HALT tm p = true -> halts tm c0` (`coq/framework/BPHalt.v`). `bp_HALT` runs the
+  chunked macro-step simulator of `BP.v` (tables of (state, entry side, 10-cell chunk) -> exit, built once per
+  machine with busycoq's `BoundedConfig.step`) from the blank tape for at most `p * 1024` macro steps, without
+  integer counters, and then single-steps inside the chunk where the run stopped; it is `true` only if an undefined
+  transition is reached there. The configuration is proven reachable from `c0` at every macro step, so `true`
+  gives a reachable halted configuration.
+- **Axioms**: none (`Closed under the global context`, checked for the theorem in CI and for every file by
+  `scripts/check_log.py`).
+- **Certificates**: `certs/halt/<table>.tsv`, `tm steps rounds` with `rounds = steps / 1024 + 2` (a hint); written by
+  `scripts/gen_halt.py certs` from the halter tables, rendered into proof files by `scripts/gen_halt.py` (manifest
+  `certs/halt/files.tsv`) and verified like the bouncer, CTL and RRBA files (`scripts/build.sh`, `verify` workflow).
+- **Validation**: 20 halters of 1.8e8 to 1.72e10 steps from all three tables proven before use; negative controls
+  (a too small `p`, a translated cycler) fail at `Qed`. Full compile of all 30,325 lemmas: **TBD**.
 
 ## 3. Verification chain
 
@@ -259,12 +278,16 @@ proven by the bitpack or bouncer checker nor listed as halters) from the blank t
 3d. **Halting sweep**: `haltsim` macro mode -> `haltsim --naive` re-run of every `HALT` row ->
    `scripts/make_halters_sweep.py` (exact step match, input membership and coverage, canonical form) ->
    `halters/halters_sweep.tsv`.
+3e. **Halting proofs**: halter tables -> `scripts/gen_halt.py certs` writes `certs/halt/` (exactly the machines of
+   the tables, `check` enforces it) -> `scripts/gen_halt.py` renders the proof files, checked against the manifest ->
+   `scripts/build.sh` and the `verify` workflow compile them as in 3a (no assumption allowed).
 4. **Audit** (`scripts/check_sources.py`, and before the commit a comparison of the compiled lemmas with the
    final result list): every `TC`/`CYCLER` machine of the scan has exactly one lemma, every lemma is about a
    machine of the scan with the right kind, no source was altered.
 
 Only steps 3a and 3b (from the certificates on) matter for the non-halting claims of this repository; steps 1-3 explain where the machines and
-the hints come from, and halting machines (not Coq-checked) rely on step 2 (the sweep halters on step 3d). (Until December 2026 step 3 was a
+the hints come from. The halting claims rely on step 3e (Coq); steps 2 and 3d (simulation) give their step counts, which
+are not part of the Coq claim. (Until December 2026 step 3 was a
 `TC.v` run on the compute hosts, `tcplan` -> `tools/gen_coq.py` -> `coqc`, and only machines proven there were
 exported; that run proved 105,985 machines before it was replaced.)
 

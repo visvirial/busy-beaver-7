@@ -5,7 +5,7 @@
 
 This repository contains machine-checked proofs (Coq 8.20, on top of [busycoq](https://github.com/ccz181078/busycoq))
 that a set of 7-state, 2-symbol Turing machines from the current BB(7) holdout list (12,662,080 machines) never halt,
-plus a table of holdout machines that do halt. All machines were found by `gpulin`, a GPU decider for **cyclers** and
+plus tables of holdout machines that do halt, each with a Coq proof that it halts (see [Halting machines](#halting-machines)). All machines were found by `gpulin`, a GPU decider for **cyclers** and
 **translated cyclers** (Lin recurrence). The GPU output is not trusted: each non-halting claim is proven from scratch
 in Coq by the **bitpack checker** of this repository (`coq/framework/BP.v`, `BPTC.v`), whose soundness theorems are
 proven in Coq against busycoq's Turing machine semantics (`TM.v`). The checker reuses busycoq's proven translated-cycler
@@ -45,7 +45,9 @@ bouncer machine has a TC/CYCLER certificate or is listed as a halter (`scripts/c
 Run state: every `TC` and `CYCLER` machine of the final scan result has a bitpack proof here (**finished**); every
 machine decided by stage 1 or stage 2 of the bouncer run has a bouncer proof here (both stages **finished**); every
 machine decided by stage A or stage B of the CTL run has a CTL proof here (both stages **finished**); every
-machine decided by stage C or stage D of the CTL run has a CTL proof here (both stages **finished**).
+machine decided by stage C or stage D of the CTL run has a CTL proof here (both stages **finished**); every machine
+of the three halter tables in `halters/` has a halting proof here (`certs/halt/`; full compile of all halt files:
+**TBD**).
 
 | | count |
 |---|---|
@@ -64,9 +66,11 @@ machine decided by stage C or stage D of the CTL run has a CTL proof here (both 
 | proof files (CTL checker, rendered from `certs/ctl/`) | 68,755 (stage A: 624, stage B: 35,220, stage C: 14,863, stage D: 18,048) |
 | shards | 129 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun) + 1000 bouncer shards (`s0000` ... `s0999`) + 1,000 stage-2 bouncer shards (`s0000_s2` ... `s0999_s2`) + 960 CTL shards (`a000` ... `a239` of stage A, `b000` ... `b239` of stage B, `c000` ... `c239` of stage C, `d000` ... `d239` of stage D, in `certs/ctl/`; the stage-B CTL shards are unrelated to the main-scan shards `b000` ... `b126` in `certs/`) |
 | machines in `certs/legacy.txt` (proven with `TC.v` instead) | 0 |
-| halting holdouts listed in [halters/](halters/) (not Coq-checked) | 6,009 |
+| halting holdouts listed in [halters/halters.tsv](halters/halters.tsv) (main scan) | 6,009 |
 | long halters (2^30 < steps <= 2^34) found among 1,746,757 sampled `UNKNOWN` machines ([halters/halters_ext.tsv](halters/halters_ext.tsv)) | 5,841 (estimated about 43,400 in the whole list, from the uniform part of the sample) |
 | halters found by simulating all 11,982,511 remaining holdouts for 10^10 steps ([halters/halters_sweep.tsv](halters/halters_sweep.tsv), every step count confirmed by a second, naive simulation) | 18,475 |
+| halters proven to halt in Coq (`certs/halt/`, `bp_HALT_spec` of `coq/framework/BPHalt.v`, no axiom): all machines of the three halter tables | 30,325 (full compile: **TBD** of 30,325 lemmas checked) |
+| proof files (halting checker, rendered from `certs/halt/`) | 5,850 (halters: 202, halters_ext: 2,008, halters_sweep: 3,640) |
 
 Every bitpack and stage-1 bouncer proof file was compiled with Coq 8.20.1 and busycoq `d7ff927` by `scripts/build.sh`
 before the commit (source check, `coqc`, `scripts/check_log.py`): no failure, only the allowed axioms (none for the
@@ -78,6 +82,8 @@ from `certs/ctl/` and compiled with `scripts/build.sh` (busycoq `d7ff927` plus t
 before the commit: no failure, only the allowed CTL axioms (primitive integers and arrays and their specifications).
 Every stage-C and stage-D lemma was compiled in the Coq check of the CTL run, and every stage-C and stage-D proof
 file again with `scripts/build.sh` before the commit (see the build cost below).
+
+Halt certificates and proof files: added 2026-12-12; the compile of every halt file before publication is **TBD**.
 
 Last update: 2026-12-08 UTC
 <!-- STATUS:END -->
@@ -192,6 +198,27 @@ Stage D applied 8 further `RS_mod`/`RNGS_mod` configurations (`maxT` 10^6, `docs
 printed certificate, 2,812 after raising `maxT` and `maxS` tenfold and 12 after raising them 100-fold. Stage-D
 shards are `d000` ... `d239`.
 
+### Halting machines
+
+For every machine `M` of the halter tables in `halters/` (`halters.tsv`, `halters_ext.tsv`, `halters_sweep.tsv`;
+30,325 machines), `certs/halt/<table>.tsv` has a row `tm steps rounds` and the halt proof file rendered by
+`scripts/gen_halt.py` contains the **positive** claim
+
+```coq
+Lemma h_<i>: halts (TM_from_str "<M>") c0.
+Proof. apply (bp_HALT_spec _ <rounds>%positive). vm_cast_no_check (eq_refl true). Time Qed.
+```
+
+`bp_HALT_spec tm p : bp_HALT tm p = true -> halts tm c0` is proven in `coq/framework/BPHalt.v`: `bp_HALT` runs the
+chunked macro-step simulator of the bitpack checker (`BP.v`, without its integer counters) from the blank tape for at
+most `p * 1024` macro steps, and is `true` only if the machine then reaches an undefined transition. `halts`, `c0` and
+`TM_from_str` are the same as in the non-halting lemmas (imported as in the bitpack files). `rounds` is a hint
+(`steps / 1024 + 2`, from the table's step count); a wrong value or a machine that does not halt makes `Qed` fail.
+Each file ends with `Definition ALL := (h_1, ..., h_k). Print Assumptions ALL.`, which must print `Closed under the
+global context`. `scripts/check_sources.py` requires the machines of `certs/halt/<table>.tsv` to be exactly those
+of `halters/<table>.tsv`, with the same step counts. A halting lemma proves only that the machine halts; the step
+count, `sigma` and the other columns of the tables are not part of the Coq claim.
+
 ## Allowed axioms
 
 Each lemma is followed by `Print Assumptions`. The only accepted assumptions are the primitive 63-bit integer
@@ -219,16 +246,17 @@ Assumptions` of `rrba72_loop1_correct` and `rrba72_loop2_correct` lists only axi
 No classical or extensionality axiom is used. (`CTL.v` at the pinned commit `d7ff927` also needed `inj_pair2`,
 i.e. `Eqdep.Eq_rect_eq.eq_rect_eq`; the repository therefore uses `CTL.v` of the later upstream commit `4075252`,
 which proves the same lemmas without it, see coq/framework/README.md.)
-No other axiom (in particular no `Admitted`, no classical axioms) appears. The bouncer files allow **no** assumption
-at all: their `Print Assumptions ALL` must print `Closed under the global context`. `scripts/build.sh` enforces this
+No other axiom (in particular no `Admitted`, no classical axioms) appears. The bouncer files and the halt files allow
+**no** assumption at all: their `Print Assumptions ALL` must print `Closed under the global context`. `scripts/build.sh` enforces this
 on every block (`scripts/check_log.py`), for both bouncer checkers; CI also checks that `Print Assumptions` of
-`verify_bouncer_t72i_correct` and `verify_bouncer_pf72i_correct` is closed (`scripts/ci/check_assumptions.sh`).
+`verify_bouncer_t72i_correct`, `verify_bouncer_pf72i_correct` and `bp_HALT_spec` is closed
+(`scripts/ci/check_assumptions.sh`).
 
 ## Layout
 
 ```
 coq/framework/   BB72.v, Individual72.v, TC72.v: 7-state instantiation of busycoq;
-                 Chunk.v, BP.v, BPTC.v: the bitpack checker;
+                 Chunk.v, BP.v, BPTC.v: the bitpack checker; BPHalt.v: halting proofs on the same simulator;
                  BouncersVM.v, BouncersVM72.v, BouncersVMT72.v, BouncersT72I.v: the bouncer checker;
                  ChunkRun.v, BouncersPF.v: the bouncer checker with the chunked n0 prefix;
                  CTL.v (busycoq 4075252, unchanged), CTL72.v: busycoq's CTL deciders for 7 states;
@@ -249,6 +277,9 @@ certs/rrba/      (not yet populated) <shard>.certs.gz, one RRBA certificate per 
                  10*NNN ... 10*NNN+9 of stage A of the RRBA run); files.tsv, the manifest of the RRBA proof files
                  (rendered into _build/rrba/<shard>/<shard>_R<nnnn>.v, not committed); chunks/<stage>.tsv, the input
                  and decided/proven counts of every run chunk; the cascade of a stage is docs/rrba_stage<STAGE>_configs.tsv
+certs/halt/      halters.tsv, halters_ext.tsv, halters_sweep.tsv: one row (tm steps rounds) per machine of the halter
+                 table of the same name; files.tsv, the manifest of the halt proof files (rendered into
+                 _build/halt/<table>/<table>_H<nnnn>.v, not committed)
 halters/         halting holdouts: halters.tsv (main scan), halters_ext.tsv (2^34-step search on sampled machines),
                  halters_sweep.tsv (10^10-step simulation of all remaining holdouts), see halters/README.md
 tools/           the decider, independent checkers and the generators that produced this repository;
@@ -259,7 +290,8 @@ scripts/         make_certs.py (builds certs/ from the gpulin rows and the tcpla
                  gen_bouncers.py (renders the bouncer proof files, manifest, locate), build.sh (compile + axiom
                  check), check_log.py, check_sources.py, make_halters_sweep.py (builds halters/halters_sweep.tsv from
                  the halting sweep and its naive re-run), make_ctl_certs.py / gen_ctl.py and make_rrba_certs.py /
-                 gen_rrba.py (the same for certs/ctl/ and certs/rrba/), ci/ (helpers of the GitHub Actions workflows)
+                 gen_rrba.py (the same for certs/ctl/ and certs/rrba/), gen_halt.py (certs/halt/ from the halter
+                 tables, renders the halt proof files, manifest, locate), ci/ (helpers of the GitHub Actions workflows)
 docs/method.md   decider specification, verification chain, review findings
 dev/             working sources as used (experiments, run orchestration, ops scripts); unmaintained archive, see dev/README.md
 LICENSE          MIT; LICENSES/busycoq-MIT.txt is busycoq's license (framework files are derived from it);
@@ -284,6 +316,8 @@ python3 scripts/check_sources.py           # the same, plus the bouncer manifest
 scripts/build.sh _build/ctl/a000/a000_C0001.v       # selected CTL files (rendered first)
 python3 scripts/gen_ctl.py locate <TM>      # file + lemma of a CTL machine
 python3 scripts/gen_bouncers.py locate 1RB0RD_1LC0LE_1RA0LB_1RE0LG_0RG1RF_0RC---_0LB1RC   # file + lemma of a bouncer
+scripts/build.sh _build/halt/halters/halters_H0001.v   # selected halt files (rendered first)
+python3 scripts/gen_halt.py locate <TM>    # file + lemma of a halter
 ```
 
 Cost: on the reference machine (one core of a desktop CPU, Coq 8.20.1) the proof files take about 2.0 s per lemma
@@ -321,6 +355,10 @@ Stage D (18,048 files of at most 5 lemmas): the full check (`scripts/build.sh` i
 the 18,048 files, 79,459 lemmas, no failure) took 410 core-hours of compile time on two local machines with 16 parallel
 coqc processes each and one 64-vCPU host with 60 (median 65 s, at most 2,277 s per file), 8.5 hours of wall time.
 
+The halt files are estimated at 226 core-hours on the reference machine (`scripts/gen_halt.py`: `0.4 s + steps / 2e8`
+per lemma, 1 s per file, files of about 120 s and at most 100 lemmas; halters_sweep 137, halters_ext 82, halters 7
+core-hours); a proof file needs about 0.45 to 0.6 GB of RAM. The full local check of the halt files is **TBD**.
+
 The stage-2 files (`<slice>_s2/`) are estimated at 940 core-hours on the reference machine with the same
 formula; their certificates are much longer (about 20 times the checking time per lemma), so they are packed into
 files of about 300 s. Rendering them writes about 2.8 GB more. All 10,602 stage-2 files were compiled with
@@ -332,7 +370,7 @@ files of about 300 s. Rendering them writes about 2.8 GB more. All 10,602 stage-
 1. checks that `busycoq/` is at the pinned commit `d7ff927b8c5d89e46ddaf947b25c2d404c56eccb`
    (override with `ALLOW_UNPINNED=1`, not acceptable for the claims);
 2. copies the dependency closure of `TC.v`, `Individual.v`, `Bouncers.v` and `DHTM.v` from `busycoq/verify/` together
-   with the fifteen files of `coq/framework/` (including the vendored `CTL.v`, which must not be in that closure) into `_build/lib/` and compiles it under the logical prefix `BusyCoq` (it first
+   with the seventeen files of `coq/framework/` (including the vendored `CTL.v`, which must not be in that closure) into `_build/lib/` and compiles it under the logical prefix `BusyCoq` (it first
    regenerates `Chunk.v` with `tools/gen_chunk.py` and requires byte equality);
 3. runs `scripts/check_sources.py`: `coq/proofs/` must be byte-identical to `scripts/gen_bitpack.py`'s rendering
    of `certs/` (no missing, extra or edited file), and, re-derived from the files themselves, the machines in
@@ -374,8 +412,9 @@ busycoq at the pinned submodule commit.
   IP addresses (`scripts/ci/check_private.sh`), the busycoq dependency + framework build (`BB72`, `Individual72`,
   `TC72`, `Chunk`, `BP`, `BPTC`, `BouncersVM`, `BouncersVM72`, `BouncersVMT72`, `BouncersT72I`), and a sample of 3
   bitpack lemmas and 2 bouncer lemmas drawn pseudo-randomly from the repository (seeded by the commit SHA,
-  `scripts/ci/sample.py`, rendered from `certs/` and `certs/bouncers/`) compiled and checked with
-  `scripts/check_log.py`. It is a smoke test of the toolchain, not a proof check of the whole repository.
+  `scripts/ci/sample.py`, rendered from `certs/` and `certs/bouncers/`; also CTL, RRBA and halt lemmas from
+  `certs/ctl/`, `certs/rrba/` and `certs/halt/`: two short halters and one of up to about 30 s) compiled and checked
+  with `scripts/check_log.py`. It is a smoke test of the toolchain, not a proof check of the whole repository.
 - **verify** ([.github/workflows/verify.yml](.github/workflows/verify.yml)), daily, after every successful `ci` run
   on `main`, and on demand: the incremental full verification. Every proof file whose verification key is not yet
   in the ledger is compiled with `scripts/build.sh` (4 files in parallel per job, up to 200 jobs of 2 to 5 hours
@@ -387,7 +426,8 @@ busycoq at the pinned submodule commit.
 The **verification key** of a proof file is the sha256 over its `.v`, the six framework files of the bitpack checker
 (for bouncer files: the sha256 of the rendered `.v` from the manifest and the six framework files they depend on,
 `BB72`, `Individual72` and the four bouncer files; for CTL files: the rendered `.v` from the manifest and `BB72`,
-`Individual72`, `CTL`, `CTL72`, plus `CTLIter72` for the files that use it), the pinned busycoq commit and the Coq version string (exact
+`Individual72`, `CTL`, `CTL72`, plus `CTLIter72` for the files that use it; for halt files: the rendered `.v` from
+`certs/halt/files.tsv` and `BB72`, `Individual72`, `TC72`, `Chunk`, `BP`, `BPHalt`), the pinned busycoq commit and the Coq version string (exact
 definition in `scripts/ci/ledger.py`; the keys of the earlier `TC.v` proof files, format v1, also covered their
 `.idx` files). Any change of any
 of these gives a new key, so the file is verified again. The **ledger** is
@@ -410,6 +450,12 @@ python3 scripts/ci/ledger.py keys --coq-version "$(coqc --print-version | head -
 
 The last command prints the file's key, which can be looked up in the ledger. Bouncer files have the file id
 `bouncers/<shard>/<file>` in the ledger; compile one with `scripts/build.sh -j 1 _build/bouncers/<shard>/<file>.v`.
+Halt files likewise have the file id `halt/<table>/<file>` (`scripts/build.sh -j 1 _build/halt/<table>/<file>.v`).
+
+Expected cost of the first full verification of the halt files on GitHub-hosted runners: about 450 runner
+core-hours (226 reference core-hours times the planner factor 2.0), planned as about 58 jobs of about 2 hours; with
+10 jobs in parallel about 12 hours of wall time;
+the ledger records every verified file, so later runs compile only files whose key changed.
 
 Expected cost of the first full verification of the bouncer files on GitHub-hosted runners: about 380 runner
 core-hours (211 reference core-hours times the measured runner factor 1.81), planned as about 48 jobs of about
