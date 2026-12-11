@@ -65,21 +65,27 @@ RRBA proof files (file id rrba/<shard>/<file>, rendered by scripts/gen_rrba.py i
     busycoq <commit>
     coq <first line of `coqc --print-version`>
 (busycoq's RRBA.v and its dependencies are files of the pinned busycoq commit, so the commit line covers them)
-(scripts/build.sh renders a bouncer, CTL or RRBA file only if its sha256 equals the manifest, so the key covers the compiled
-text; scripts/check_sources.py checks each manifest against the rendering of its certificates). A file whose
+Halt proof files (file id halt/<table>/<file>, rendered by scripts/gen_halt.py into _build/halt/<table>/<file>.v) have
+    bb7-verify-key v8-halt
+    proof <sha256 of the rendered .v, as listed in certs/halt/files.tsv>
+    BB72.v, Individual72.v, TC72.v, Chunk.v, BP.v, BPHalt.v <sha256> (one line each, in this order)
+    busycoq <commit>
+    coq <first line of `coqc --print-version`>
+(scripts/build.sh renders a bouncer, CTL, RRBA or halt file only if its sha256 equals the manifest, so the key covers
+the compiled text; scripts/check_sources.py checks each manifest against the rendering of its certificates). A file whose
 key is in the ledger was compiled by that exact Coq on exactly these sources and passed scripts/check_log.py; any
 change of any input gives a new key. (v1 keys, used with busycoq's TC.v proofs until 2026-12, also hashed a .idx
 file and only the first three framework files; no v2 key equals a v1 key.)
 
 Cost of a file: its estimated compile time on the reference machine in milliseconds, from the certificate rows
-(scripts/gen_bitpack.py: est_bp per lemma + 0.7 s per file; bouncer, CTL and RRBA files: the est_ms column of their
-manifest, scripts/gen_bouncers.py, gen_ctl.py, gen_rrba.py). The planner multiplies it by --factor (runner seconds
-per reference second; the merge summary reports the measured ratio).
+(scripts/gen_bitpack.py: est_bp per lemma + 0.7 s per file; bouncer, CTL, RRBA and halt files: the est_ms column of
+their manifest, scripts/gen_bouncers.py, gen_ctl.py, gen_rrba.py, gen_halt.py). The planner multiplies it by --factor
+(runner seconds per reference second; the merge summary reports the measured ratio).
 
 Ledger (verified/ledger.tsv on branch ci-verified): header line, then one row per verified key:
     key  file  lemmas  seconds  date  run
-(file = <shard>/<file> under coq/proofs without .v, or bouncers/, ctl/ or rrba/<shard>/<file>; seconds = coqc wall time of that file
-on one core).
+(file = <shard>/<file> under coq/proofs without .v, or bouncers/, ctl/ or rrba/<shard>/<file>, or halt/<table>/<file>;
+seconds = coqc wall time of that file on one core).
 
 usage:
   ledger.py keys --coq-version V [--root R]                     -> TSV: file key lemmas cost (reference ms)
@@ -102,6 +108,7 @@ FRAMEWORK_BOUNCER_PF = FRAMEWORK_BOUNCER + ('Chunk.v', 'ChunkRun.v', 'BouncersPF
 FRAMEWORK_CTL = ('BB72.v', 'Individual72.v', 'CTL.v', 'CTL72.v')
 FRAMEWORK_CTL_CPS = FRAMEWORK_CTL + ('CTLIter72.v',)
 FRAMEWORK_RRBA = ('BB72.v', 'Individual72.v', 'RRBA72.v')
+FRAMEWORK_HALT = ('BB72.v', 'Individual72.v', 'TC72.v', 'Chunk.v', 'BP.v', 'BPHalt.v')
 HEADER = 'key\tfile\tlemmas\tseconds\tdate\trun\n'
 
 
@@ -122,7 +129,7 @@ def keys(root, coq_version):
     fw = ''.join('%s %s\n' % (f, sha(os.path.join(root, 'coq', 'framework', f))) for f in FRAMEWORK)
     tail = fw + 'busycoq %s\ncoq %s\n' % (busycoq_commit(root), coq_version.strip().split('\n')[0])
     sys.path.insert(0, os.path.join(root, 'scripts'))
-    import gen_bitpack, gen_bouncers, gen_ctl, gen_rrba
+    import gen_bitpack, gen_bouncers, gen_ctl, gen_halt, gen_rrba
     bad = []
     _, _, ests = gen_bitpack.plan(root, bad)
     if bad:
@@ -168,6 +175,13 @@ def keys(root, coq_version):
         for fid, (n, est_ms, h) in sorted(man.items()):
             text = 'bb7-verify-key v7-rrba\nproof %s\n' % h + tailr
             res.append(('rrba/' + fid, hashlib.sha256(text.encode()).hexdigest(), n, est_ms))
+    man, _, _, _ = gen_halt.read_manifest(root)
+    if man:
+        fwh = ''.join('%s %s\n' % (f, sha(os.path.join(root, 'coq', 'framework', f))) for f in FRAMEWORK_HALT)
+        tailh = fwh + 'busycoq %s\ncoq %s\n' % (busycoq_commit(root), coq_version.strip().split('\n')[0])
+        for fid, (n, est_ms, h) in sorted(man.items()):
+            text = 'bb7-verify-key v8-halt\nproof %s\n' % h + tailh
+            res.append(('halt/' + fid, hashlib.sha256(text.encode()).hexdigest(), n, est_ms))
     return res
 
 
@@ -271,7 +285,7 @@ def cmd_job(a):
     if a.timeout:     # per-file time limit: 3x the largest estimate of the job, at least 30 min
         print(max(1800, 3 * j['max_file_s'])); return
     for f in j['files']:
-        if f.startswith(('bouncers/', 'ctl/', 'rrba/')):   # rendered by scripts/build.sh (gen_bouncers/ctl/rrba.py) first
+        if f.startswith(('bouncers/', 'ctl/', 'rrba/', 'halt/')):   # rendered by scripts/build.sh (gen_<family>.py) first
             print(os.path.join(a.root, '_build', f + '.v'))
         else:
             print(os.path.join(a.root, 'coq', 'proofs', f + '.v'))

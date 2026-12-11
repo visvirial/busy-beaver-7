@@ -204,3 +204,29 @@ input list (one machine per line, in input order), the number of machines `rrba7
 (certificate lines). `scripts/gen_rrba.py check` (and therefore `scripts/check_sources.py`) requires that the proven
 counts of the chunks of every shard add up to its certificate lines. Like the CTL provenance, the table is
 documentation: the proofs do not depend on it.
+
+## Halt certificates (`certs/halt/`)
+
+`certs/halt/<table>.tsv` (plain text, tab-separated, header `tm steps rounds`, sorted by machine) holds one row for
+every machine of `halters/<table>.tsv`, for the three tables `halters` (6,009 rows), `halters_ext` (5,841) and
+`halters_sweep` (18,475): 30,325 machines.
+
+| column | meaning |
+|---|---|
+| `tm` | the machine, standard text format (7 groups, `---` = undefined transition) |
+| `steps` | the step count of the halter table (steps until the undefined transition is reached, counting it); not used by the proof, only for the time estimate and the check against the table |
+| `rounds` | the hint `p` of `bp_HALT_spec` (coq/framework/BPHalt.v): the simulator runs at most `p * 1024` chunk macro steps; `steps / 1024 + 2` (every macro step is at least one machine step, so `steps / 1024 + 1` would suffice) |
+
+Each row becomes one lemma `halts (TM_from_str "<tm>") c0` (a positive claim; the only family with one) proven with
+`bp_HALT_spec _ <rounds>%positive`. The value is a hint: a wrong value, or a machine that does not halt, makes `Qed`
+fail.
+
+The proof files are not committed: `scripts/gen_halt.py render` writes them to `_build/halt/<table>/<table>_H<nnnn>.v`;
+the packing (sorted by estimated Qed time, `0.4 s + steps / 2e8` per lemma on the reference machine, files of about
+120 s, at most 100 lemmas) is a deterministic function of the rows. `certs/halt/files.tsv` is the manifest (`file
+lemmas est_ms sha256`, plus `# machines <count> sha256 <hash>` and `# table <table> machines <count> sha256 <hash>`).
+`scripts/gen_halt.py certs` wrote the three certificate files from the halter tables; `scripts/gen_halt.py check`
+(and therefore `scripts/check_sources.py`) re-renders every file and compares it with the manifest, and requires that
+the machines of `certs/halt/<table>.tsv` are exactly those of `halters/<table>.tsv` with the same `steps`, that
+`rounds * 1024 >= steps`, and that no halting machine has a TC/CYCLER certificate (the bouncer, CTL and RRBA checks
+already exclude every machine of `halters/*.tsv`).

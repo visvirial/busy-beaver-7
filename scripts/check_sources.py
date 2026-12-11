@@ -19,7 +19,12 @@ The proof files are a pure function of certs/ (scripts/gen_bitpack.py). This che
     CTL machine has a TC/CYCLER certificate, a bouncer certificate or a row in halters/*.tsv;
   - the RRBA part (scripts/gen_rrba.py check): the same for certs/rrba/ and its manifest certs/rrba/files.tsv (and
     the configuration list and chunk table of every stage), and no RRBA machine has a TC/CYCLER, bouncer or CTL
-    certificate or a row in halters/*.tsv (so the four proof families and the halters are pairwise disjoint).
+    certificate or a row in halters/*.tsv (so the four proof families and the halters are pairwise disjoint);
+  - the halt part (scripts/gen_halt.py check): every certificate in certs/halt/ is well formed, the rendering of
+    every halt proof file has the lemma count and sha256 listed in the manifest certs/halt/files.tsv and no other
+    file is listed, the machines of certs/halt/<table>.tsv are exactly those of halters/<table>.tsv with the same
+    step counts (for all three tables), the machine set has the count and sha256 stated in the manifest, and no
+    halting machine has a TC/CYCLER certificate (the other families exclude the halters themselves, see above).
 Exit 0 only if no problem is found."""
 import glob, os, re, sys
 
@@ -28,6 +33,7 @@ sys.path.insert(0, os.path.join(ROOT, 'scripts'))
 import gen_bitpack  # noqa: E402
 import gen_bouncers  # noqa: E402
 import gen_ctl  # noqa: E402
+import gen_halt  # noqa: E402
 import gen_rrba  # noqa: E402
 
 LEMMA = re.compile(r'^Lemma (nh_\d+): ~halts \(TM_from_str "([^"]*)"\) c0\.\n(Proof\..*)$', re.M)
@@ -88,6 +94,10 @@ def main():
         msg, br = gen_rrba.check(ROOT, min(8, os.cpu_count() or 1))
         print('check_sources: ' + msg)
         bad += br
+    if os.path.isdir(os.path.join(ROOT, 'certs', 'halt')):
+        msg, bh = gen_halt.check(ROOT)
+        print('check_sources: ' + msg)
+        bad += bh
     for b in bad[:100]:
         print('PROBLEM', b)
     sys.exit(1 if bad else 0)

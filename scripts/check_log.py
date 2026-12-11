@@ -45,12 +45,21 @@ i = 1, 2, ... the two lines
 (busycoq's RRBA.v deciders, coq/framework/RRBA72.v) and finally  Definition ALL := (nh_1, ..., nh_k). Print Assumptions ALL.
 Their log must contain exactly one assumptions block whose axioms are all in CTL_ALLOWED (RRBA.v uses the same
 primitive integers and PArray hash tables as CTL.v).
+Halt proof files (rendered by scripts/gen_halt.py; recognized by the import of BPHalt) are the only files with a
+positive claim. Their grammar: the leading comment, exactly the two import lines of gen_halt.py (NArith, then
+Individual72 TC72 BPHalt), then for i = 1, 2, ... the two lines
+    Lemma h_<i>: halts (TM_from_str "<7-state TM>") c0.
+    Proof. apply (bp_HALT_spec _ <p>%positive). vm_cast_no_check (eq_refl true). Time Qed.
+(coq/framework/BPHalt.v) and finally  Definition ALL := (h_1, ..., h_k). Print Assumptions ALL.  Their log must contain
+exactly one assumptions block, 'Closed under the global context' (no axiom at all is allowed for the halting checker).
+A 'halts' claim (without '~') is accepted only in such a file, and only with the bp_HALT_spec proof line.
 Prints 'lemmas N' and exits 0 if everything passes; otherwise prints the problems and exits 1."""
 import os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gen_bitpack import PROOF_RE  # noqa: E402
 import gen_ctl  # noqa: E402
+import gen_halt  # noqa: E402
 
 ALLOWED = re.compile(r'^(PrimInt63\.[A-Za-z0-9_]+|Uint63\.eqb_refl|Uint63\.eqb_correct)$')
 FORBID = re.compile(r'\b(Admitted|admit|Axiom|Axioms|Parameter|Parameters|Hypothesis|Hypotheses|Variable|Variables|'
@@ -76,6 +85,9 @@ R_IMPORTS = ['From BusyCoq Require Import RRBA72.', 'From BusyCoq Require Import
 R_LEMMA = C_LEMMA
 R_PROOF = re.compile(r'^Proof\. apply \(rrba72_loop[12]_correct _ \((?:0|[1-9]\d{0,2})%nat, (?:0|[1-9]\d{0,2})%nat\) '
                      r'(?:0|[1-9]\d?) (?:0|[1-9]\d?) [1-9]\d{0,8}%N\)\. vm_cast_no_check \(eq_refl true\)\. Time Qed\.$')
+H_IMPORTS = gen_halt.IMPORTS          # Require Import NArith. / From BusyCoq Require Import Individual72 TC72 BPHalt.
+H_LEMMA = gen_halt.LEMMA_RE           # Lemma h_<i>: halts (TM_from_str "<TM>") c0.
+H_PROOF = gen_halt.PROOF_RE           # Proof. apply (bp_HALT_spec _ <p>%positive). vm_cast_no_check (eq_refl true). Time Qed.
 B_IMPORTS = ['From BusyCoq Require Import BouncersT72I.', 'From BusyCoq Require Import Individual72.',
              'Require Import String NArith List. Import ListNotations. Open Scope string.']
 PAIRS = r'\[(?:\(\d+, \d+\)(?:; \(\d+, \d+\))*)?\]'     # may be empty: []%N
@@ -177,6 +189,29 @@ def rrba_source(lines, bad):
     return names
 
 
+def halt_source(lines, bad):
+    """grammar of a scripts/gen_halt.py file; returns the lemma names"""
+    i = leading_comment(lines, bad)
+    if lines[i:i + len(H_IMPORTS)] != H_IMPORTS:
+        bad.append('line %d: the imports are not those of scripts/gen_halt.py' % (i + 1))
+        return []
+    i += len(H_IMPORTS)
+    names = []
+    while i + 1 < len(lines) and lines[i].startswith('Lemma h_'):
+        k = len(names) + 1
+        lm, pf = H_LEMMA.match(lines[i]), H_PROOF.match(lines[i + 1])
+        if not (lm and pf) or lm.group(1) != str(k):
+            bad.append('line %d: lemma %d is not of the generated two-line form' % (i + 1, k))
+            return names
+        names.append('h_%d' % k)
+        i += 2
+    if not names:
+        bad.append('no lemma')
+    if lines[i:] != ['Definition ALL := (%s).' % ', '.join(names), 'Print Assumptions ALL.', '']:
+        bad.append('line %d: the file does not end with Definition ALL := (h_1, ...). Print Assumptions ALL.' % (i + 1))
+    return names
+
+
 def main():
     src_path, log_path = sys.argv[1], sys.argv[2]
     src = open(src_path).read()
@@ -190,8 +225,11 @@ def main():
     bouncer = 'From BusyCoq Require Import BouncersT72I.' in lines or bouncer_pf
     ctl = C_IMPORTS[0] in lines
     rrba = R_IMPORTS[0] in lines
+    halt = H_IMPORTS[1] in lines
+    if sum((bouncer, ctl, rrba, halt)) > 1:
+        bad.append('imports of more than one proof family')
     names = []
-    for i, L in enumerate([] if (bouncer or ctl or rrba) else lines):
+    for i, L in enumerate([] if (bouncer or ctl or rrba or halt) else lines):
         if L.startswith('Lemma') or L.startswith('Theorem') or L.startswith('Remark') or L.startswith('Fact') \
                 or L.startswith('Corollary') or L.startswith('Proposition') or L.startswith('Example'):
             m = LEMMA.match(L)
@@ -217,6 +255,9 @@ def main():
         i = len(lines)
     elif rrba:
         names = rrba_source(lines, bad)
+        i = len(lines)
+    elif halt:
+        names = halt_source(lines, bad)
         i = len(lines)
     expect_lemma_part = 0
     for j in range(i, len(lines)):
@@ -264,13 +305,18 @@ def main():
         for a in b:
             if bouncer:
                 bad.append('axiom in a bouncer file (none is allowed): %s' % a)
+            elif halt:
+                bad.append('axiom in a halt file (none is allowed): %s' % a)
             elif ctl or rrba:
                 if not CTL_ALLOWED.match(a):
                     bad.append('axiom outside the CTL/RRBA allowlist: %s' % a)
             elif not ALLOWED.match(a):
                 bad.append('axiom outside the allowlist: %s' % a)
-    if (bouncer or ctl or rrba) and n_pa != 1:
-        bad.append('%d Print Assumptions in a %s file, expected 1' % (n_pa, 'bouncer' if bouncer else 'CTL' if ctl else 'RRBA'))
+    if (bouncer or ctl or rrba or halt) and n_pa != 1:
+        bad.append('%d Print Assumptions in a %s file, expected 1'
+                   % (n_pa, 'bouncer' if bouncer else 'CTL' if ctl else 'RRBA' if rrba else 'halt'))
+    if halt and blocks != [[]]:
+        bad.append('the halt file must print exactly one assumptions block, Closed under the global context')
 
     if bad:
         for b in sorted(set(bad)):

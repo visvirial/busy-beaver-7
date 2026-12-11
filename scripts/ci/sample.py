@@ -2,7 +2,8 @@
 """sample.py SEED OUT.v [--lemmas 3] [--max-cost 5] [--bouncer-out B.v] [--bouncer-lemmas 2]
                 [--bouncer-s2-lemmas 0] [--s2-max-cost 20] [--ctl-out C.v] [--ctl-lemmas 2]
                 [--bouncer-pf-out P.v] [--bouncer-pf-lemmas 2] [--pf-max-n0 3000000]
-                [--rrba-out R.v] [--rrba-lemmas 2]:
+                [--rrba-out R.v] [--rrba-lemmas 2]
+                [--halt-out H.v] [--halt-lemmas 2] [--halt-long-lemmas 0] [--halt-max-cost 30]:
 write proof files with a pseudo-random sample of lemmas.
 
 The lemmas are drawn (random.Random(SEED)) from all certificate rows (certs/*.tsv) whose estimated Qed time on the
@@ -17,7 +18,11 @@ certs/ctl/ (estimate scripts/gen_ctl.py est at most --max-cost), rendered by scr
 with the chunked-prefix checker (coq/framework/BouncersPF.v): their prefix parameters m k nl nr are computed here by
 gen_bouncers.pf_params (an independent Python simulation) and the file is rendered by scripts/gen_bouncers.py. With
 --rrba-out, a fifth file is written with --rrba-lemmas machines drawn from certs/rrba/ (estimate scripts/gen_rrba.py
-est at most --max-cost), rendered by scripts/gen_rrba.py (nothing is written while certs/rrba/ does not exist). Used by
+est at most --max-cost), rendered by scripts/gen_rrba.py (nothing is written while certs/rrba/ does not exist). With
+--halt-out, a sixth file is written with --halt-lemmas halting machines drawn from certs/halt/ (estimate
+scripts/gen_halt.py est at most --max-cost, i.e. the shorter halters) and --halt-long-lemmas more from the halters
+with an estimate above --max-cost and at most --halt-max-cost (halters_ext and halters_sweep), rendered by
+scripts/gen_halt.py (nothing is written while certs/halt/ does not exist). Used by
 .github/workflows/ci.yml as a quick smoke test of the toolchain; the full check of every file is
 .github/workflows/verify.yml."""
 import argparse, os, random, sys
@@ -27,6 +32,7 @@ sys.path.insert(0, os.path.join(ROOT, 'scripts'))
 import gen_bitpack  # noqa: E402
 import gen_bouncers  # noqa: E402
 import gen_ctl  # noqa: E402
+import gen_halt  # noqa: E402
 import gen_rrba  # noqa: E402
 
 ap = argparse.ArgumentParser()
@@ -38,6 +44,8 @@ ap.add_argument('--ctl-out'); ap.add_argument('--ctl-lemmas', type=int, default=
 ap.add_argument('--bouncer-pf-out'); ap.add_argument('--bouncer-pf-lemmas', type=int, default=2)
 ap.add_argument('--pf-max-n0', type=int, default=3000000)
 ap.add_argument('--rrba-out'); ap.add_argument('--rrba-lemmas', type=int, default=2)
+ap.add_argument('--halt-out'); ap.add_argument('--halt-lemmas', type=int, default=2)
+ap.add_argument('--halt-long-lemmas', type=int, default=0); ap.add_argument('--halt-max-cost', type=float, default=30.0)
 a = ap.parse_args()
 bad = []
 shards, _ = gen_bitpack.read_certs(ROOT, bad)
@@ -142,3 +150,20 @@ if a.rrba_out:
     if rpick:
         os.makedirs(os.path.dirname(os.path.abspath(a.rrba_out)), exist_ok=True)
         open(a.rrba_out, 'w').write(gen_rrba.render('a sample of certs/rrba/ (scripts/ci/sample.py)', rpick))
+if a.halt_out:
+    allh = gen_halt.tables(ROOT)
+    if not allh:
+        print('sample: no certs/halt/, no halt sample written')
+    hcand, hlong = [], []
+    for t in allh:
+        certs = gen_halt.read_table(ROOT, t, bad)
+        if bad:
+            sys.exit('sample.py: invalid halt certificates: %s' % bad[0])
+        hcand += [(t, c) for c in certs if gen_halt.est(c) <= a.max_cost]
+        hlong += [(t, c) for c in certs if a.max_cost < gen_halt.est(c) <= a.halt_max_cost]
+    hpick = rnd.sample(hcand, min(a.halt_lemmas, len(hcand))) + rnd.sample(hlong, min(a.halt_long_lemmas, len(hlong)))
+    for t, c in hpick:
+        print('sample: %s HALT %s steps=%s rounds=%s est=%.2fs' % (t, c[0], c[1], c[2], gen_halt.est(c)))
+    if hpick:
+        os.makedirs(os.path.dirname(os.path.abspath(a.halt_out)), exist_ok=True)
+        open(a.halt_out, 'w').write(gen_halt.render('a sample of certs/halt/ (scripts/ci/sample.py)', [c for _, c in hpick]))
