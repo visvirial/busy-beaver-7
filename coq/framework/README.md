@@ -5,7 +5,8 @@ This directory has three parts:
 1. `BB72.v`, `Individual72.v`, `TC72.v`: the 7-state instance of busycoq (statement of the claims, busycoq's
    translated-cycler decider `TC.v`);
 2. `Chunk.v`, `BP.v`, `BPTC.v`: the **bitpack checker** that the proof files of `coq/proofs/` use (translated
-   cyclers and cyclers, see the section below);
+   cyclers and cyclers, see the section below), and `BPHalt.v`: **halting proofs** with the same macro-step
+   simulator, without primitive integers (the halt proof files rendered from `certs/halt/`);
 3. `BouncersVM.v`, `BouncersVM72.v`, `BouncersVMT72.v`, `BouncersT72I.v`: the **bouncer checker** that the bouncer
    proof files use (rendered from `certs/bouncers/`), and `ChunkRun.v`, `BouncersPF.v`: the same checker with a
    faster, chunked n0 prefix (for certificates that carry its parameters).
@@ -92,6 +93,60 @@ the 3-line license header, `BP.v` and `BPTC.v` are byte-identical to the reviewe
 Speed: on the reference machine (one core, Coq 8.20.1) a lemma takes about `0.13 s + T/1.15e8 + P/6.8e7` at `Qed`
 (about 33 times faster than busycoq's `decide_TC` on the same certificates), plus about 0.16 s for its
 `Print Assumptions`; a proof file needs about 0.6 GB of RAM.
+
+## Halting proofs (`BPHalt.v`)
+
+The halt proof files (rendered from `certs/halt/` by `scripts/gen_halt.py`) prove that a machine **halts**, with the
+positive statement
+
+```coq
+Lemma h_<i>: halts (TM_from_str "<M>") c0.
+Proof. apply (bp_HALT_spec _ <p>%positive). vm_cast_no_check (eq_refl true). Time Qed.
+```
+
+and the theorem
+
+```coq
+Theorem bp_HALT_spec tm p : bp_HALT tm p = true -> halts tm c0.
+```
+
+`halts`, `c0` and `TM` are busycoq's `TM.v` definitions, imported exactly as in the bitpack files
+(`From BusyCoq Require Import Individual72 TC72 BPHalt.`), so a halting lemma and a non-halting lemma about the same
+machine would state `halts ...` and `~halts ...` of the same term. `halts tm c0` means that some configuration
+reachable from the blank tape has an undefined transition (busycoq's `halted`).
+
+`bp_HALT tm p` runs the chunked macro-step simulator of `BP.v` without its 63-bit counters:
+
+| part | content | main results |
+|---|---|---|
+| `hrunL`, `hmkent` | for (state, entry side, chunk), busycoq's `BoundedConfig.step` inside the 10-cell chunk until the head leaves it (exact repetition check after `FUEL1` steps, as in `BP.v`); `HNone` if the head does not leave the chunk (the machine halts there or loops inside it) | `hrunL_spec`, `hmkent_spec`: every entry `HEnt q' c' d'` is a correct multistep of `tm` |
+| `hbuild`, `hget` | the 14 tables of 1,024 entries (`Chunk.v`'s `tab`), built once per machine | `hget_build` |
+| `hloop`, `hiter` | one table lookup per macro step from the blank tape, `p` rounds of `HKLOOP = 1024` macro steps (binary recursion on `p`), stopping at the first `HNone` entry | `hloop_spec`, `hiter_spec`: the configuration reached is reachable from `c0` (`HInv`) |
+| `lhalt` | from that configuration, single `BoundedConfig.step`s inside the chunk; `true` only if `step` returns `None` (an undefined transition) before the head leaves the chunk | `lhalt_spec` (busycoq's `BoundedConfig_step_spec`) |
+
+The lemmas `bcl`, `exitc`, `absc`, `exit_L`, `exit_L0`, `exit_R`, `exit_R0`, `absc_c0`, `sym_list_eqb_spec` and the
+constants `FUEL`, `FUEL1` are reused from `BP.v` (none of them involves an integer). `p` is only a hint: the theorem
+holds for every `p`, and a `p` that is too small (the run has not yet reached the halting chunk), a machine that
+does not halt, or a machine that loops inside a chunk all make the boolean `false` and `Qed` fail. Every macro step
+is at least one machine step, so `p >= steps / 1024 + 1` always suffices; `scripts/gen_halt.py` uses
+`steps / 1024 + 2`.
+
+Assumptions: `Print Assumptions bp_HALT_spec` prints `Closed under the global context` (checked in CI by
+`scripts/ci/check_assumptions.sh`), and `scripts/check_log.py` accepts no axiom in a halt proof file. `BPHalt.v`
+loads `BP.v` (and with it `Uint63`), but none of the integer-based definitions of `BP.v` is used. No `Admitted`,
+`Axiom` or `Parameter`; `Variable` only inside a section; `Set Primitive Projections` for the table record only.
+
+Origin and validation (December 2026): written for this repository. Apart from the 18-line header comment the file is
+byte-identical to the prototype that was validated before use: `tail -n +19 BPHalt.v | md5sum` gives
+`9853257e004512c1c758932131af3b80`. Before use, 20 halters of 1.8e8 to 1.72e10 steps (spread over all three halter
+tables) were proven, and the negative controls failed at `Qed` as they must: a halter with a too small `p`, and a
+translated cycler. A version of the same loop with `BP.v`'s 63-bit step counters (needs `PrimInt63`, not in this
+repository) reproduced the exact step count of the halter tables for all 20 machines.
+
+Speed: on the reference machine (one core, Coq 8.20.1) a lemma takes about `0.4 s + steps / 2e8` at `Qed` (measured:
+1.7e8 to 7.5e8 machine steps per second, depending on how often the head crosses a chunk boundary); a proof file needs
+about 0.45 to 0.6 GB of RAM. All 30,325 halters of `halters/` together are estimated at 226 core-hours
+(`scripts/gen_halt.py`).
 
 ## The bouncer checker (`BouncersVM.v`, `BouncersVM72.v`, `BouncersVMT72.v`, `BouncersT72I.v`)
 
