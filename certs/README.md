@@ -161,7 +161,15 @@ the certificate's shard and that the configuration exists.
 
 ## RRBA certificates (`certs/rrba/`)
 
-None are committed yet; this section describes the format the RRBA run will publish.
+Stage A of the RRBA run is committed: 770,762 machines in 484 shards (`a000` ... `a538`; a shard without any
+proven machine has no file), 7.3 MB gzip-compressed. The chunks are those of run C2 of the bouncer decider
+(`bouncer7`, not yet published here): the list of the 11,491,770 machines left after stage D of the CTL run, split into
+9,000 stride chunks `c0000` ... `c8999` (line `i` of the list, from 0, goes to chunk `i mod 9000`, in list order;
+`tools/bouncers/make_shards.py --nshard 9000 --prefix c` of the C2 branch). The input of stage A were the 4,016 chunks
+whose C2 run had finished (`c0003` ... `c5383`, 5,128,432 machines), each minus the machines that C2 decided in it
+(33,947 in total): 5,094,485 machines. Stage A ran only the first row `RL` of the cascade (`docs/rrba_stageA_configs.tsv`) and
+decided 770,762 of them (15.1%); the lemma of every DECIDED machine compiled in the run. `certs/rrba/chunks/a.tsv`
+lists the 4,016 chunks (input count and sha256 as run, DECIDED, proven).
 
 `certs/rrba/<shard>.certs.gz` (gzip-compressed text, sorted by machine) hold one line per machine proven by busycoq's
 RRBA deciders (`RRBA.v`, by ccz181078; 7-state instance `coq/framework/RRBA72.v`). The RRBA run applies the cascade

@@ -206,6 +206,16 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
   goes to `certs/rrba/`; the proof files are re-rendered from it by `scripts/gen_rrba.py` (manifest
   `certs/rrba/files.tsv`) and verified like the bouncer and CTL files (`scripts/build.sh`, `verify` workflow). The
   runner itself is rebuilt and regression-tested in CI (`rrba-tools` workflow, `tools/rrba/test/`).
+- **Stage A** (`certs/rrba/aNNN`): only the first row `RL` of the cascade (`docs/rrba_stageA_configs.tsv`: loop1,
+  `min_b` (8, 16), `n_skip` 1, `maxT` 1000, 30 s CPU per machine), `rrba72` built from commit `ed3c1a7` (extracted
+  `rrba72.ml` sha256 `1fad464d...`, the value of `tools/rrba/test/rrba72.ml.sha256`; the binary was relinked statically
+  for the compute hosts). Input: the 4,016 chunks of run C2 of `bouncer7` whose C2 run had finished (stride chunks
+  `c<i mod 9000>` of the 11,491,770 machines left after stage D of the CTL run), each minus the machines C2 decided:
+  5,094,485 machines, of which 770,762 (15.1%) were decided. Every DECIDED lemma compiled in the Coq check of the run
+  (`run_shard.sh`, files of at most 100 lemmas, 8,970 files): no failure, every log accepted by `rbatch.py check`;
+  2.0 s median Qed time per lemma (at most 12.7 s) and 2.27 s of coqc wall time per lemma on the compute hosts. The
+  certificates were taken unchanged by `scripts/make_rrba_certs.py`; per machine, the result of exactly one run of its
+  chunk is used.
 
 ## 2d. Halting sweep (simulation; the Coq proofs of these halters are in 2e)
 
