@@ -111,7 +111,8 @@ that were left after the bouncer stages 1 and 2, the CTL stages and the halters,
 2^22 cells, records up to 8 GiB and at most 1000 candidates per machine. Its certificates carry the prefix
 parameters (`bouncer7 --pf`) and are proven with `verify_bouncer_pf72i_correct`. `certs/bouncers/c2_NN.certs.gz`
 (`c2_00` ... `c2_89`) holds the lines of the slices `cNN00` ... `cNN99`, slice by slice in the decider's order; a
-group without any proven machine has no file. No stage-3 machine has a stage-1 or stage-2 certificate. Run C2
+group without any proven machine has no file. No stage-3 machine has a stage-1 or stage-2 certificate, a CTL
+or RRBA certificate or a row in `halters/*.tsv`. Run C2
 decided {{C2_DECIDED}} machines, and the lemma of every one of them compiled in its Coq pass: {{C2_PROVEN}} machines
 in {{C2_CERT_FILES}} files, rendered into {{C2_FILES}} proof files.
 
@@ -174,19 +175,18 @@ the certificate's shard and that the configuration exists.
 
 Stage A of the RRBA run is committed: 770,762 machines in 484 shards (`a000` ... `a538`; a shard without any
 proven machine has no file), 7.3 MB gzip-compressed. The chunks are those of run C2 of the bouncer decider
-(`bouncer7` with larger limits; its certificates are not published here yet): the list of the 11,491,770 machines
-left after the bouncer stages 1 and 2, the CTL stages A-D and the halters (none of them in `certs/` or `halters/`),
-split into 9,000 stride chunks `c0000` ... `c8999` (line `i` of the list, from 0, goes to chunk `i mod 9000`, in list
-order; the stride split of `tools/bouncers/make_shards.py` with 9,000 shards). The input of stage A were the 4,016 chunks
+(`bouncer7`, stage 3 of `certs/bouncers/`, see above): the list of the 11,491,770 machines left after the bouncer
+stages 1 and 2, the CTL stages A-D and the halters, split into 9,000 stride chunks `c0000` ... `c8999` (line `i` of
+the list, from 0, goes to chunk `i mod 9000`, in list order; `tools/bouncers/make_shards.py --nshard 9000 --prefix c`). The input of stage A were the 4,016 chunks
 whose C2 run had finished (`c0003` ... `c5383`, 5,128,432 machines), each minus the machines that C2 decided in it
 (33,947 in total): 5,094,485 machines. Stage A ran only the first row `RL` of the cascade (`docs/rrba_stageA_configs.tsv`) and
 decided 770,762 of them (15.1%); the lemma of every DECIDED machine compiled in the run. `certs/rrba/chunks/a.tsv`
 lists the 4,016 chunks (input count and sha256 as run, DECIDED, proven). Because every chunk was run only after its
-C2 run had finished and without the machines C2 decided, no RRBA machine will have a run-C2 bouncer certificate; the
-input of each chunk (count and sha256 in `chunks/a.tsv`) is the chunk of the C2 list minus the machines C2 decided in
-it, which can be checked once the run-C2 certificates are published (`scripts/check_sources.py` then also checks the
-disjointness, as it does now for the published families). Together: 11,491,770 machines in the C2 list - 770,762
-RRBA machines of stage A = 10,721,008 holdouts that are neither proven non-halting here nor listed as halters.
+C2 run had finished and without the machines C2 decided, no RRBA machine has a stage-3 bouncer certificate, and the
+input of each chunk (count and sha256 in `chunks/a.tsv`) equals the chunk of the C2 list minus its stage-3 machines
+(checked against the committed stage-3 certificates before publication; `scripts/check_sources.py` checks the
+disjointness). Together: 11,491,770 machines in the C2 list - {{C2_PROVEN}} of stage 3 = {{C2_SURVIVORS}}, - 770,762
+RRBA machines of stage A = {{OPEN_HOLDOUTS}} holdouts that are neither proven non-halting here nor listed as halters.
 
 `certs/rrba/<shard>.certs.gz` (gzip-compressed text, sorted by machine) hold one line per machine proven by busycoq's
 RRBA deciders (`RRBA.v`, by ccz181078; 7-state instance `coq/framework/RRBA72.v`). The RRBA run applies the cascade

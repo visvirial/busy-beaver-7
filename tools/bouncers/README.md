@@ -165,7 +165,8 @@ column except the time and every certificate equal to the plain port). `bpf` was
 
 Run C2 applies the decider again, with larger limits (the "L1" settings), to the machines that are left after the
 bouncer stages 1 and 2, the CTL stages and the halters (11,491,770 machines, none of them in `certs/` or
-`halters/`). Its certificates carry the prefix parameters (`bouncer7 --pf`) and are checked with the `BouncersPF`
+`halters/` when the run started; stage A of the RRBA run, `certs/rrba/`, was later run on the machines that C2 left
+undecided). Its certificates carry the prefix parameters (`bouncer7 --pf`) and are checked with the `BouncersPF`
 checker (`bbatch.py --checker pf`). On a sample of 5,000 of these machines the L1 settings decided 42 (0.84%).
 The run itself ({{C2_WALL_START}} to {{C2_WALL_END}}, about {{C2_CORE_HOURS}} core-hours of CPU time:
 {{C2_DECIDE_CPU_HOURS}} for the decider stages, {{C2_COQ_CPU_HOURS}} for Coq) kept {{C2_BPF_SURVIVORS}} machines

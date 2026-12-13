@@ -224,9 +224,9 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
 - **Stage A** (`certs/rrba/aNNN`): only the first row `RL` of the cascade (`docs/rrba_stageA_configs.tsv`: loop1,
   `min_b` (8, 16), `n_skip` 1, `maxT` 1000, 30 s CPU per machine), `rrba72` built from commit `ed3c1a7` (extracted
   `rrba72.ml` sha256 `1fad464d...`, the value of `tools/rrba/test/rrba72.ml.sha256`; the binary was relinked statically
-  for the compute hosts). Input: the 4,016 chunks of run C2 of `bouncer7` (a further bouncer run with larger limits,
-  not published here yet) whose C2 run had finished (stride chunks `c<i mod 9000>` of the 11,491,770 machines left
-  after the bouncer stages 1 and 2, the CTL stages A-D and the halters), each minus the machines C2 decided:
+  for the compute hosts). Input: the 4,016 chunks of run C2 of `bouncer7` whose C2 run had finished (stride chunks
+  `c<i mod 9000>` of the 11,491,770 machines left after the bouncer stages 1 and 2, the CTL stages A-D and the halters,
+  see 2b), each minus the machines C2 decided (stage 3 of the bouncer proofs):
   5,094,485 machines, of which 770,762 (15.1%) were decided. Every DECIDED lemma compiled in the Coq check of the run
   (`run_shard.sh`, files of at most 100 lemmas, 8,970 files): no failure, every log accepted by `rbatch.py check`;
   2.0 s median Qed time per lemma (at most 12.7 s) and 2.27 s of coqc wall time per lemma on the compute hosts. The
@@ -290,10 +290,11 @@ The families are disjoint (`scripts/check_sources.py`), and each later run took 
  -    434,581  bouncers of stages 1 and 2 (2b)
  -    472,266  CTL machines of stages A-D (2c)
  -     30,325  halters (2d; proven to halt in 2e)
- = 11,491,770  left (the input list of run C2 of the bouncer decider, not published here yet)
- -    770,762  RRBA machines of stage A (2c'; run on 4,016 of the 9,000 chunks of that list, without the machines
-               that run C2 decided in them)
- = 10,721,008  holdouts neither proven non-halting here nor listed as halters
+ = 11,491,770  input of run C2
+ - {{C2_PROVEN_W10}}  bouncers of stage 3 (run C2, 2b)
+ = {{C2_SURVIVORS_W10}}  left after run C2
+ -    770,762  RRBA machines of stage A (2c'; run on the C2 survivors of 4,016 of the 9,000 chunks)
+ = {{OPEN_HOLDOUTS_W10}}  holdouts neither proven non-halting here nor listed as halters
 ```
 
 ## 3. Verification chain
