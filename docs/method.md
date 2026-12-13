@@ -209,8 +209,9 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
 - **Stage A** (`certs/rrba/aNNN`): only the first row `RL` of the cascade (`docs/rrba_stageA_configs.tsv`: loop1,
   `min_b` (8, 16), `n_skip` 1, `maxT` 1000, 30 s CPU per machine), `rrba72` built from commit `ed3c1a7` (extracted
   `rrba72.ml` sha256 `1fad464d...`, the value of `tools/rrba/test/rrba72.ml.sha256`; the binary was relinked statically
-  for the compute hosts). Input: the 4,016 chunks of run C2 of `bouncer7` whose C2 run had finished (stride chunks
-  `c<i mod 9000>` of the 11,491,770 machines left after stage D of the CTL run), each minus the machines C2 decided:
+  for the compute hosts). Input: the 4,016 chunks of run C2 of `bouncer7` (a further bouncer run with larger limits,
+  not published here yet) whose C2 run had finished (stride chunks `c<i mod 9000>` of the 11,491,770 machines left
+  after the bouncer stages 1 and 2, the CTL stages A-D and the halters), each minus the machines C2 decided:
   5,094,485 machines, of which 770,762 (15.1%) were decided. Every DECIDED lemma compiled in the Coq check of the run
   (`run_shard.sh`, files of at most 100 lemmas, 8,970 files): no failure, every log accepted by `rbatch.py check`;
   2.0 s median Qed time per lemma (at most 12.7 s) and 2.27 s of coqc wall time per lemma on the compute hosts. The
@@ -261,6 +262,22 @@ proven to halt in Coq.
   `certs/halt/files.tsv`) and verified like the bouncer, CTL and RRBA files (`scripts/build.sh`, `verify` workflow).
 - **Validation**: 20 halters of 1.8e8 to 1.72e10 steps from all three tables proven before use; negative controls
   (a too small `p`, a translated cycler) fail at `Qed`. Full compile of all 30,325 lemmas: **TBD**.
+
+## 2f. Coverage of the holdout list
+
+The families are disjoint (`scripts/check_sources.py`), and each later run took as input what the earlier ones left:
+
+```
+   12,662,080  holdouts
+ -    233,138  TC / CYCLER (2a)
+ -    434,581  bouncers of stages 1 and 2 (2b)
+ -    472,266  CTL machines of stages A-D (2c)
+ -     30,325  halters (2d; proven to halt in 2e)
+ = 11,491,770  left (the input list of run C2 of the bouncer decider, not published here yet)
+ -    770,762  RRBA machines of stage A (2c'; run on 4,016 of the 9,000 chunks of that list, without the machines
+               that run C2 decided in them)
+ = 10,721,008  holdouts neither proven non-halting here nor listed as halters
+```
 
 ## 3. Verification chain
 
