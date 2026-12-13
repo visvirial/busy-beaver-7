@@ -67,7 +67,7 @@ Stages B, C and D of the RRBA run (certs/README.md) were decided with `rrba-rs`,
 its validation against `rrba72` and the OCaml extraction). The decide stage ran as `STAGES=decide` on one host and the
 Coq stages as `STAGES=coq` on the rented hosts, with the unchanged `run_shard.sh` and `rbatch.py` of this directory
 (`NB=10`, `CTO=1800`); the publication joined the two halves of every chunk and fed them to `make_rrba_certs.py`
-(`--stage b`, `c`, `d`). Its source is not in this repository; the regression test below exercises `rrba72` only.
+(`--stage b`, `c`, `d`). Its source and build are in `tools/rrba-rs/`; the regression test below exercises `rrba72` only.
 
 ## Regression test
 

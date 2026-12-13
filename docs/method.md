@@ -244,7 +244,7 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
   comparison, and arithmetic that would leave the exact range (`N` above 2^64, counts above 2^26, more than 2^29 bytes
   of rule storage) ends the attempt as `TIMEOUT`, never as an answer. The binary used (statically linked, x86-64,
   profile-guided build) has sha256 `18042119a1af88e69f045c14329dad5c354a844c0b6cb9d38b0e183c3c91e53f`; its source is
-  not part of this repository. It is not trusted: a wrong `NONHALT` would only produce a lemma that fails in Coq, a
+  in `tools/rrba-rs/`, whose `build.sh` rebuilds this binary byte for byte from the recorded PGO profile. It is not trusted: a wrong `NONHALT` would only produce a lemma that fails in Coq, a
   wrong rejection only a machine that stays open. Equivalence evidence against `rrba72` and the OCaml extraction it is
   built from:
   - every configuration on its reference set with the production CPU limits (`RL` on 3,000 machines of the stage-A

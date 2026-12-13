@@ -265,7 +265,7 @@ one of them was compiled in the run. Stage-A shards are `a000` ... `a538` in `ce
 
 Stages B, C and D used `rrba-rs`, a Rust port of the same function `RRBA72.decide_loop2` (a drop-in replacement of
 the runner `rrba72`, about 50 to 480 times faster; on 55,749 machines it gave the same verdict as `rrba72` wherever
-`rrba72` finished within its CPU limit, see docs/method.md). The runner is not trusted: every published lemma was compiled in Coq.
+`rrba72` finished within its CPU limit, see docs/method.md; source and reproducible build in `tools/rrba-rs/`). The runner is not trusted: every published lemma was compiled in Coq.
 
 - Stage B applied the rest of the cascade, `RA` -> `RB` -> `RC4` (`docs/rrba_stageB_configs.tsv`), to the
   {{RRBA2_INPUT_B}} machines that stage A left undecided in its 4,016 chunks and decided {{RRBA2_DECIDED_B}}
