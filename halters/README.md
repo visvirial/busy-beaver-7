@@ -7,7 +7,9 @@ the scan (table generated on 2026-12-02).
 **Coq proofs.** Every machine of the three tables (`halters.tsv`, `halters_ext.tsv`, `halters_sweep.tsv`; 30,325
 machines) has a Coq proof that it halts: a lemma `halts (TM_from_str "<tm>") c0` proven with `bp_HALT_spec` of
 `coq/framework/BPHalt.v` (no axiom at all), from the certificates in `certs/halt/` (see the top-level README and
-certs/README.md). Status of the full compile of all 5,850 halt proof files: **TBD** (TBD of 30,325 lemmas checked).
+certs/README.md). Full compile of all halting lemmas before publication: **finished** (30,325 of 30,325 lemmas checked, no
+failure, in 2,921 files of another packing; the 5,850 files of the repository layout are compiled by the
+`verify` workflow).
 The Coq claim is only that the machine halts; the step count and the other columns below come from the simulators,
 and `scripts/check_sources.py` checks that `certs/halt/` lists exactly the machines of these tables with the same
 step counts.

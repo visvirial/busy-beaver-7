@@ -48,7 +48,7 @@ machine decided by stage A or stage B of the CTL run has a CTL proof here (both 
 machine decided by stage C or stage D of the CTL run has a CTL proof here (both stages **finished**); every machine
 stage A of the RRBA run (4,016 of the 9,000 input chunks) has an RRBA proof here (**partial**: the other chunks have
 not been run yet); every machine of the three halter tables in `halters/` has a halting proof here (`certs/halt/`;
-full compile of all halt files: **TBD**).
+every halting lemma compiled before publication: **finished**).
 
 | | count |
 |---|---|
@@ -73,7 +73,7 @@ full compile of all halt files: **TBD**).
 | halting holdouts listed in [halters/halters.tsv](halters/halters.tsv) (main scan) | 6,009 |
 | long halters (2^30 < steps <= 2^34) found among 1,746,757 sampled `UNKNOWN` machines ([halters/halters_ext.tsv](halters/halters_ext.tsv)) | 5,841 (estimated about 43,400 in the whole list, from the uniform part of the sample) |
 | halters found by simulating all 11,982,511 remaining holdouts for 10^10 steps ([halters/halters_sweep.tsv](halters/halters_sweep.tsv), every step count confirmed by a second, naive simulation) | 18,475 |
-| halters proven to halt in Coq (`certs/halt/`, `bp_HALT_spec` of `coq/framework/BPHalt.v`, no axiom): all machines of the three halter tables | 30,325 (full compile: **TBD** of 30,325 lemmas checked) |
+| halters proven to halt in Coq (`certs/halt/`, `bp_HALT_spec` of `coq/framework/BPHalt.v`, no axiom): all machines of the three halter tables | 30,325 (full compile: 30,325 of 30,325 lemmas checked) |
 | proof files (halting checker, rendered from `certs/halt/`) | 5,850 (halters: 202, halters_ext: 2,008, halters_sweep: 3,640) |
 
 Every bitpack and stage-1 bouncer proof file was compiled with Coq 8.20.1 and busycoq `d7ff927` by `scripts/build.sh`
@@ -87,7 +87,10 @@ before the commit: no failure, only the allowed CTL axioms (primitive integers a
 Every stage-C and stage-D lemma was compiled in the Coq check of the CTL run, and every stage-C and stage-D proof
 file again with `scripts/build.sh` before the commit (see the build cost below). Every stage-A RRBA lemma was compiled (Coq 8.20.1, busycoq `d7ff927`) in the Coq check of the RRBA run, in files of at most 100 lemmas, with the lemma text that `scripts/gen_rrba.py` renders; the files of the repository layout (other packing) are verified by the `verify` workflow, and a sample of them was compiled with `scripts/build.sh` before the commit.
 
-Halt certificates and proof files: added 2026-12-12; the compile of every halt file before publication is **TBD**.
+Halt certificates and proof files: added 2026-12-12. Every halting lemma was compiled before publication (Coq
+8.20.1, busycoq `d7ff927`, the lemma text that `scripts/gen_halt.py` renders, packed into 2,921 files of about
+300 s instead of the 5,850 files of the repository layout): 30,325 of 30,325 lemmas, no failure, every one
+closed under the global context.
 
 Last update: 2026-12-13 UTC
 <!-- STATUS:END -->
@@ -388,7 +391,9 @@ of coqc wall time on the compute hosts (2.27 s per lemma under full load; median
 
 The halt files are estimated at 226 core-hours on the reference machine (`scripts/gen_halt.py`: `0.4 s + steps / 2e8`
 per lemma, 1 s per file, files of about 120 s and at most 100 lemmas; halters_sweep 137, halters_ext 82, halters 7
-core-hours); a proof file needs about 0.45 to 0.6 GB of RAM. The full local check of the halt files is **TBD**.
+core-hours); a proof file needs about 0.45 to 0.6 GB of RAM. All 30,325 lemmas were compiled locally
+before publication (2,921 files of about 300 s, another packing): 392 core-hours of coqc wall time, at most 2.34 GB of
+RAM per coqc process, no failure.
 
 The stage-2 files (`<slice>_s2/`) are estimated at 940 core-hours on the reference machine with the same
 formula; their certificates are much longer (about 20 times the checking time per lemma), so they are packed into
