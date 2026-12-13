@@ -59,6 +59,16 @@ scripts/check_sources.py                                              # includes
 `scripts/gen_rrba.py render` re-renders the proof files from them with the lemma lines of `rbatch.py`, and
 `scripts/build.sh` (and the `verify` workflow) compile them as `rrba/<shard>/<file>`.
 
+## Stages B-D: `rrba-rs`
+
+Stages B, C and D of the RRBA run (certs/README.md) were decided with `rrba-rs`, a Rust port of
+`RRBA72.decide_loop2` and of `main.ml` with the same command line, rows and CPU-limit semantics, put in place of
+`bin/rrba72` (`BIN=<dir with the rrba-rs binary as rrba72>`; binary sha256 `18042119a1af...`, see docs/method.md for
+its validation against `rrba72` and the OCaml extraction). The decide stage ran as `STAGES=decide` on one host and the
+Coq stages as `STAGES=coq` on the rented hosts, with the unchanged `run_shard.sh` and `rbatch.py` of this directory
+(`NB=10`, `CTO=1800`); the publication joined the two halves of every chunk and fed them to `make_rrba_certs.py`
+(`--stage b`, `c`, `d`). Its source is not in this repository; the regression test below exercises `rrba72` only.
+
 ## Regression test
 
 ```sh

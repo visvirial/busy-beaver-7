@@ -237,6 +237,58 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
   2.0 s median Qed time per lemma (at most 12.7 s) and 2.27 s of coqc wall time per lemma on the compute hosts. The
   certificates were taken unchanged by `scripts/make_rrba_certs.py`; per machine, the result of exactly one run of its
   chunk is used.
+- **Runner of stages B-D: `rrba-rs`.** A Rust port of `RRBA72.decide_loop2` (and of the driver `tools/rrba/main.ml`):
+  same command line, input, output rows and CPU-limit semantics as `rrba72`, used unchanged in `run_shard.sh` in place
+  of `bin/rrba72`. It transcribes `RRBA.v` and the extraction phase by phase (primitive 63-bit integers, `PArray`
+  out-of-range semantics, saturating `N` subtraction, list orders); every hash lookup is confirmed by a full
+  comparison, and arithmetic that would leave the exact range (`N` above 2^64, counts above 2^26, more than 2^29 bytes
+  of rule storage) ends the attempt as `TIMEOUT`, never as an answer. The binary used (statically linked, x86-64,
+  profile-guided build) has sha256 `18042119a1af88e69f045c14329dad5c354a844c0b6cb9d38b0e183c3c91e53f`; its source is
+  not part of this repository. It is not trusted: a wrong `NONHALT` would only produce a lemma that fails in Coq, a
+  wrong rejection only a machine that stays open. Equivalence evidence against `rrba72` and the OCaml extraction it is
+  built from:
+  - every configuration on its reference set with the production CPU limits (`RL` on 3,000 machines of the stage-A
+    input, `RA`, `RB`, `RC4` each on 2,000 machines of the cascade input): no attempt with a different verdict among
+    those `rrba72` finished; `rrba-rs` also finished the 2 `RB` and 566 `RC4` attempts that `rrba72` left at the CPU
+    limit (2 of them `NONHALT`);
+  - the production cascade `RA` -> `RB` -> `RC4` on the same 2,000 machines: 5,391 attempts agree, none differs;
+  - 50,749 further machines with recorded `RL` verdicts of stage A: all identical (7,603 `NONHALT`);
+  - full internal dumps (every rule of phase A, loop lists, verdict and failing phase) identical to the OCaml
+    extraction run without CPU limit on 15 machines x {`RL`, `RA`, `RB`} and on 40 `RC4` machines that `rrba72` had
+    left at its limit (up to 1,338 s each in OCaml), and verdict and failing phase identical on 7,362 random
+    (machine, configuration) pairs;
+  - the regression test `tools/rrba/test/` (`RL` -> `RA` -> `RB` -> `RC4`) gives the expected rows byte for byte.
+
+  It is about 50 to 480 times faster than `rrba72` on the same host (the cascade `RA` -> `RB` -> `RC4`: about 5 ms
+  per machine instead of about 3 s), so
+  it finishes attempts that `rrba72` abandons at the CPU limit; the decided set of a chunk is therefore a little
+  larger than `rrba72`'s would have been, and every decided machine still has to pass Coq.
+- **Stages B-D** (`certs/rrba/bNNN`, `cNNN`, `dNNN`; `rrba-rs`; `docs/rrba_stage<STAGE>_configs.tsv`):
+  - stage B: `RA` (loop2, `min_b` (0, 16), `n_skip` 0, `k` 5, `maxT` 1000, 30 s CPU), `RB` (`k` 6, `maxT` 3000, 20 s)
+    and `RC4` (`n_skip` 1, `k` 6, `maxT` 10^4, 4 s) on the {{RRBA2_INPUT_B}} machines that stage A did not decide (its
+    4,016 chunks): {{RRBA2_DECIDED_B}} DECIDED ({{RRBA2_DECIDED_B_RA}} `RA`, {{RRBA2_DECIDED_B_RB}} `RB`,
+    {{RRBA2_DECIDED_B_RC4}} `RC4`);
+  - stage C: `RL` (as in stage A) on {{RRBA2_CHUNKS_C}} further chunks of run C2 whose C2 run had finished
+    ({{RRBA2_INPUT_C}} machines after removing the {{RRBA2_C2_DECIDED_C}} that C2 decided in them):
+    {{RRBA2_DECIDED_C}} DECIDED;
+  - stage D: the cascade of stage B on the {{RRBA2_INPUT_D}} machines that stage C did not decide:
+    {{RRBA2_DECIDED_D}} DECIDED ({{RRBA2_DECIDED_D_RA}} `RA`, {{RRBA2_DECIDED_D_RB}} `RB`, {{RRBA2_DECIDED_D_RC4}}
+    `RC4`).
+
+  Coq check: `run_shard.sh` (Coq stages only, `rbatch.py`, files of at most 10 lemmas, 1,800 s per coqc run, a
+  failing file split down to single lemmas) on rented hosts, Coq 8.20.1, busycoq `d7ff927`, the library compiled on
+  each host. {{RRBA2_PROVEN}} lemmas compiled ({{RRBA2_PROVEN_B}} / {{RRBA2_PROVEN_C}} / {{RRBA2_PROVEN_D}}), every
+  log accepted by `rbatch.py check` (one `Qed` per lemma, axioms within the allowlist); {{RRBA2_FAILED}} failed
+  ({{RRBA2_FAILED_BY_CONFIG}}) and are left out: their machines are counted as open. Coq time:
+  {{RRBA2_COQ_CORE_HOURS}} core-hours of coqc wall time, median Qed time {{RRBA2_QED_MEDIAN_S}} s
+  ({{RRBA2_QED_MEDIAN_RC4_S}} s for `RC4`), at most {{RRBA2_QED_MAX_S}} s. A publication script built `certs/rrba/`
+  with `scripts/make_rrba_certs.py` from the decide output of every chunk joined with its Coq result, after checking
+  on the full run data: the input of every chunk follows the rule of `certs/rrba/stages.tsv` (stage B: the stage-A
+  input of the chunk minus the stage-A machines; stage C: the C2 chunk, i.e. lines `i`, `i + 9000`, ... of the C2
+  list, minus every machine C2 decided in it; stage D: the stage-C input minus the stage-C DECIDED machines; every
+  chunk with leftovers of the earlier stage is present); every machine of stages B-D is in the C2 list, in no other
+  stage, not decided by C2 and without any other certificate or halters row; and the certificates of every stage are
+  exactly the machines whose lemma compiled.
 
 ## 2d. Halting sweep (simulation; the Coq proofs of these halters are in 2e)
 
@@ -324,7 +376,9 @@ The families are disjoint (`scripts/check_sources.py`), and each later run took 
  = 10,644,596
  -     21,214  TC / CYCLER of the second gpulin pass (2g)
  -     21,151  halters of the second gpulin pass (2g; proven to halt in 2e)
- = 10,602,231  holdouts neither proven non-halting here nor listed as halters
+ = 10,602,231
+ - {{RRBA2_PROVEN_W10}}  RRBA machines of stages B-D (2c'; on what stage A, resp. C2 and stage C, left in their chunks)
+ = {{RRBA2_OPEN_HOLDOUTS_W10}}  holdouts neither proven non-halting here nor listed as halters
 ```
 
 ## 3. Verification chain

@@ -187,15 +187,34 @@ lists the 4,016 chunks (input count and sha256 as run, DECIDED, proven). Because
 C2 run had finished and without the machines C2 decided, no RRBA machine has a stage-3 bouncer certificate, and the
 input of each chunk (count and sha256 in `chunks/a.tsv`) equals the chunk of the C2 list minus its stage-3 machines
 (checked against the committed stage-3 certificates before publication; `scripts/check_sources.py` checks the
-disjointness). Together: 11,491,770 machines in the C2 list - 76,412 of stage 3 = 11,415,358, - 770,762
-RRBA machines of stage A = 10,644,596; minus the 21,214 `TC`/`CYCLER` machines and 21,151 halters of the second
-gpulin pass = 10,602,231 holdouts that are neither proven non-halting here nor listed as halters.
+disjointness).
+
+Stages B, C and D of the RRBA run are committed as well ({{RRBA2_PROVEN}} machines in {{RRBA2_SHARDS}} shards,
+{{RRBA2_CERTS_MB}} MB). They were decided by `rrba-rs`, a Rust port of `RRBA72.decide_loop2` used as a drop-in
+replacement of `rrba72` (see docs/method.md), and only machines whose lemma then compiled in the Coq check of the run
+got a certificate:
+
+| stage | shards | input | cascade (`docs/rrba_stage<STAGE>_configs.tsv`) | DECIDED | proven (certificates) |
+|---|---|---|---|---|---|
+| B | {{RRBA2_SHARD_RANGE_B}} | the {{RRBA2_INPUT_B}} machines of the 4,016 stage-A chunks that stage A did not decide | `RA` -> `RB` -> `RC4` | {{RRBA2_DECIDED_B}} | {{RRBA2_PROVEN_B}} |
+| C | {{RRBA2_SHARD_RANGE_C}} | {{RRBA2_CHUNKS_C}} further C2 chunks ({{RRBA2_C_FIRST}} ... {{RRBA2_C_LAST}}) whose C2 run had finished, each minus the machines C2 decided in it: {{RRBA2_INPUT_C}} machines | `RL` | {{RRBA2_DECIDED_C}} | {{RRBA2_PROVEN_C}} |
+| D | {{RRBA2_SHARD_RANGE_D}} | the {{RRBA2_INPUT_D}} machines of the stage-C chunks that stage C did not decide | `RA` -> `RB` -> `RC4` | {{RRBA2_DECIDED_D}} | {{RRBA2_PROVEN_D}} |
+
+The {{RRBA2_FAILED}} DECIDED machines whose lemma failed in the Coq check ({{RRBA2_FAILED_BY_CONFIG}}) have no
+certificate and are counted as open below. Every chunk of stages B, C and D was run only once, its input was checked
+against the run outputs of the stage it comes from (stage A, run C2, stage C) before publication, and no machine of
+stages B-D has a stage-A, stage-3 (or any other C2-decided), TC/CYCLER, bouncer or CTL certificate or a halters row.
+Together: 11,491,770 machines in the C2 list - 76,412 of stage 3 = 11,415,358, - 770,762 RRBA machines of stage A =
+10,644,596; minus the 21,214 `TC`/`CYCLER` machines and 21,151 halters of the second gpulin pass = 10,602,231,
+- {{RRBA2_PROVEN}} RRBA machines of stages B-D = {{RRBA2_OPEN_HOLDOUTS}} holdouts that are neither proven non-halting
+here nor listed as halters.
 
 `certs/rrba/<shard>.certs.gz` (gzip-compressed text, sorted by machine) hold one line per machine proven by busycoq's
 RRBA deciders (`RRBA.v`, by ccz181078; 7-state instance `coq/framework/RRBA72.v`). The RRBA run applies the cascade
 of `tools/rrba/configs.tsv` to its input list in chunks, one `tools/rrba/run_shard.sh` job per chunk (named
 `<letters><digits>`, e.g. `c0123`); shard `aNNN` holds the machines of stage A of the RRBA run proven in the chunks
-numbered `10*NNN` ... `10*NNN+9`, and a later stage with another cascade would use another letter. (These names live
+numbered `10*NNN` ... `10*NNN+9`, and shards `bNNN`, `cNNN` and `dNNN` likewise those of stages B, C and D (every
+stage has its own letter, cascade and chunk table). (These names live
 in `certs/rrba/` and are unrelated to the CTL shards of `certs/ctl/` or the main-scan shards of `certs/`.) Format
 (space-separated, the line of `dec.certs` that `run_shard.sh` wrote for the machine, unchanged):
 
@@ -232,6 +251,17 @@ input list (one machine per line, in input order), the number of machines `rrba7
 (certificate lines). `scripts/gen_rrba.py check` (and therefore `scripts/check_sources.py`) requires that the proven
 counts of the chunks of every shard add up to its certificate lines. Like the CTL provenance, the table is
 documentation: the proofs do not depend on it.
+
+**Stage table.** `certs/rrba/stages.tsv` (header `stage input runner`, tab-separated) states for every stage where its
+input comes from and which runner decided it: input `C2` means that each chunk is the chunk of the C2 list minus the
+machines C2 decided in it (stages A and C), a stage letter means that each chunk is that stage's input of the same
+chunk minus the machines that stage DECIDED there (stage B from A, stage D from C); the runner is `rrba72` (stage A)
+or `rrba-rs` with the sha256 of its binary (stages B-D). `scripts/gen_rrba.py check` checks on the chunk tables that
+every stage with certificates is listed, that a stage with input `p` has exactly the chunks of `p` with undecided
+machines, each with input = input(`p`) - DECIDED(`p`), and that no chunk is in two stages with input `C2`. The
+machine lists of the chunks were checked against the run outputs before publication (their sha256 are in the chunk
+tables). The machines of a FAILED lemma are not in the next stage's input of that chunk either (the next stage starts
+from DECIDED, not from proven), so they stay open.
 
 ## Halt certificates (`certs/halt/`)
 
