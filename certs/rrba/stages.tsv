@@ -1,0 +1,5 @@
+# The stages of certs/rrba/: input rule and decider of each (scripts/gen_rrba.py check, certs/README.md).
+# input C2: every chunk is the chunk of the run-C2 list minus the machines run C2 decided in it; input <letter>: every
+# chunk is the input of the same chunk in that stage minus the machines that stage DECIDED there.
+stage	input	runner
+a	C2	rrba72, the OCaml extraction of RRBA72.decide_loop2 (tools/rrba/build.sh, runner source ed3c1a7)

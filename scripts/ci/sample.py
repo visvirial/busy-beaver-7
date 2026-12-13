@@ -3,6 +3,7 @@
                 [--bouncer-s2-lemmas 0] [--s2-max-cost 20] [--ctl-out C.v] [--ctl-lemmas 2]
                 [--bouncer-pf-out P.v] [--bouncer-pf-lemmas 2] [--pf-max-n0 3000000]
                 [--bouncer-s3-lemmas 0] [--s3-max-cost 20] [--rrba-out R.v] [--rrba-lemmas 2]
+                [--rrba-long-lemmas 0] [--rrba-max-cost 30]
                 [--halt-out H.v] [--halt-lemmas 2] [--halt-long-lemmas 0] [--halt-max-cost 30]:
 write proof files with a pseudo-random sample of lemmas.
 
@@ -20,7 +21,9 @@ checker (coq/framework/BouncersPF.v): their prefix parameters m k nl nr are comp
 --bouncer-s3-lemmas certificates drawn from the stage-3 (run C2) files certs/bouncers/c2_NN.certs.gz, which carry
 their own prefix parameters (estimate at most --s3-max-cost; none if there is no stage-3 file). With --rrba-out, a
 fifth file is written with --rrba-lemmas machines drawn from certs/rrba/ (estimate scripts/gen_rrba.py est at most
---max-cost), rendered by scripts/gen_rrba.py (nothing is written while certs/rrba/ does not exist). With
+--max-cost) and --rrba-long-lemmas more with an estimate above --max-cost and at most --rrba-max-cost (the loop2
+configurations RB and RC4 of the later stages, about 10 to 13 s each), rendered by scripts/gen_rrba.py (nothing is
+written while certs/rrba/ does not exist). With
 --halt-out, a sixth file is written with --halt-lemmas halting machines drawn from certs/halt/ (estimate
 scripts/gen_halt.py est at most --max-cost, i.e. the shorter halters) and --halt-long-lemmas more from the halters
 with an estimate above --max-cost and at most --halt-max-cost (halters_ext and halters_sweep), rendered by
@@ -47,6 +50,7 @@ ap.add_argument('--bouncer-pf-out'); ap.add_argument('--bouncer-pf-lemmas', type
 ap.add_argument('--pf-max-n0', type=int, default=3000000)
 ap.add_argument('--bouncer-s3-lemmas', type=int, default=0); ap.add_argument('--s3-max-cost', type=float, default=20.0)
 ap.add_argument('--rrba-out'); ap.add_argument('--rrba-lemmas', type=int, default=2)
+ap.add_argument('--rrba-long-lemmas', type=int, default=0); ap.add_argument('--rrba-max-cost', type=float, default=30.0)
 ap.add_argument('--halt-out'); ap.add_argument('--halt-lemmas', type=int, default=2)
 ap.add_argument('--halt-long-lemmas', type=int, default=0); ap.add_argument('--halt-max-cost', type=float, default=30.0)
 a = ap.parse_args()
@@ -165,6 +169,18 @@ if a.rrba_out:
             sys.exit('sample.py: invalid RRBA certificates: %s' % bad[0])
         c = rnd.choice(certs)
         if gen_rrba.est(c) <= a.max_cost and c not in rpick:
+            rpick.append(c)
+            print('sample: %s RRBA %s %s est=%.2fs' % (s, c[0], ' '.join(c[1:]), gen_rrba.est(c)))
+    nshort = len(rpick)
+    for _ in range(100 * a.rrba_long_lemmas if allr else 0):   # the same draw among the longer lemmas
+        if len(rpick) >= nshort + a.rrba_long_lemmas:
+            break
+        s = rnd.choice(allr)
+        certs = gen_rrba.read_shard(ROOT, s, bad, gen_rrba.read_configs(ROOT, gen_rrba.stage(s)) or {})
+        if bad:
+            sys.exit('sample.py: invalid RRBA certificates: %s' % bad[0])
+        c = rnd.choice(certs)
+        if a.max_cost < gen_rrba.est(c) <= a.rrba_max_cost and c not in rpick:
             rpick.append(c)
             print('sample: %s RRBA %s %s est=%.2fs' % (s, c[0], ' '.join(c[1:]), gen_rrba.est(c)))
     if rpick:

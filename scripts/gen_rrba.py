@@ -14,7 +14,8 @@ usage: scripts/gen_rrba.py [--root R] render [--out DIR] [FILE ...]
          validate every certificate (also against the configuration list of its stage), re-render every file and
          compare with the manifest; check that no machine has two certificates, that the machine set (and that of
          every stage) matches the manifest's count and sha256, that the chunk table of every stage accounts for
-         every certificate, and that no RRBA machine also has a TC/CYCLER certificate (certs/*.tsv), a bouncer
+         every certificate, that every stage follows its input rule (certs/rrba/stages.tsv, see below), and that no
+         RRBA machine also has a TC/CYCLER certificate (certs/*.tsv), a bouncer
          certificate (certs/bouncers/), a CTL certificate (certs/ctl/) or a row in halters/*.tsv
        scripts/gen_rrba.py [--root R] manifest [-j N]
          rewrite certs/rrba/files.tsv from the certificates (maintainers only)
@@ -42,8 +43,17 @@ machines of the chunks whose number is 10*NNN ... 10*NNN+9 (scripts/make_rrba_ce
 cascade would use another letter. The manifest states the count and set sha256 of every stage
 (`# stage <letter> machines <n> sha256 <h>`) besides that of all RRBA machines; a machine may have only one RRBA
 certificate in the whole directory. certs/rrba/chunks/<stage>.tsv records every chunk of the stage (input machines,
-sha256 of the input, DECIDED by rrba72, proven); `check` requires that the proven counts add up to the certificates
-of every shard.
+sha256 of the input, DECIDED by the runner, proven); `check` requires that the proven counts add up to the
+certificates of every shard.
+
+Stage table: certs/rrba/stages.tsv (header `stage input runner`, tab-separated, comment lines start with #) declares
+the input rule of every stage: `C2` (each chunk is the chunk of the run-C2 list minus the machines run C2 decided in
+it) or the letter p of an earlier stage (each chunk is the input of the same chunk in stage p minus the machines
+stage p DECIDED there); `runner` names the decider binary (documentation). If the table exists, `check` requires that
+every stage with certificates or a chunk table is declared, and, from the chunk tables alone: a stage with input p
+has exactly the chunks of p whose input exceeds their DECIDED count, each with input = input(p) - DECIDED(p); no
+chunk is in two stages with input C2 (a chunk of the C2 list enters the RRBA run once). The machine lists themselves
+are checked against the run outputs before publication (the chunk tables keep their sha256).
 
 Packing (deterministic, depends only on the certificate lines): per shard, the machines are sorted by estimated
 Qed time and then by TM; files are filled in this order and closed when the estimate reaches TARGET_S seconds or
@@ -83,6 +93,8 @@ MANIFEST = os.path.join(DIRNAME, 'files.tsv')
 MHEADER = 'file\tlemmas\test_ms\tsha256\n'
 CHUNK_DIR = os.path.join(DIRNAME, 'chunks')
 CHUNK_HEADER = 'chunk\tinput\tinput_sha256\tdecided\tproven'
+STAGES = os.path.join(DIRNAME, 'stages.tsv')
+STAGES_HEADER = 'stage\tinput\trunner'
 CFGRE = re.compile(r'^([A-Za-z]\w*)\t(0|[1-9]\d{0,2})\t(0|[1-9]\d{0,2})\t(0|[1-9]\d?)\t([01])\t(0|[1-9]\d?)\t'
                    r'([1-9]\d{0,8})\t([0-9.]+)$')
 
@@ -320,6 +332,56 @@ def check_chunks(root, per, bad):
                            % (sh, w.get(sh, 0), st, got.get(sh, 0)))
 
 
+def read_stage_table(root, bad):
+    """{stage: (input, runner)} of certs/rrba/stages.tsv in file order (None if the file does not exist)"""
+    p = os.path.join(root, STAGES)
+    if not os.path.exists(p):
+        return None
+    text = open(p, encoding='ascii').read()
+    lines = [l for l in text.split('\n')[:-1] if not l.startswith('#')]
+    if not text.endswith('\n') or not lines or lines[0] != STAGES_HEADER:
+        bad.append('%s: bad header or no final newline' % STAGES); return {}
+    res = {}
+    for l in lines[1:]:
+        x = l.split('\t')
+        if (len(x) != 3 or not re.fullmatch(r'[a-z]', x[0]) or x[0] in res or not x[2]
+                or not (x[1] == 'C2' or (re.fullmatch(r'[a-z]', x[1]) and x[1] in res))):
+            bad.append('%s: malformed row %r (input must be C2 or an earlier stage)' % (STAGES, l[:60])); continue
+        res[x[0]] = (x[1], x[2])
+    return res
+
+
+def check_stage_rules(root, per, bad):
+    """the input rule of every stage of certs/rrba/stages.tsv, checked on the chunk tables (see the docstring)"""
+    tab = read_stage_table(root, bad)
+    if tab is None:
+        return
+    d = os.path.join(root, CHUNK_DIR)
+    have = set(f[:-len('.tsv')] for f in os.listdir(d) if f.endswith('.tsv')) if os.path.isdir(d) else set()
+    used = have | set(stage(sh) for sh in per)
+    for st in sorted(used - set(tab)):
+        bad.append('stage %s has certificates or a chunk table but no row in %s' % (st, STAGES))
+    rows = {st: read_chunks(root, st, []) for st in tab if st in have}
+    owner = {}
+    for st, (inp, _) in tab.items():
+        if st not in rows:
+            continue
+        if inp == 'C2':
+            for ch in rows[st]:
+                if ch in owner:
+                    bad.append('chunk %s is in stages %s and %s, both with input C2' % (ch, owner[ch], st))
+                owner[ch] = st
+            continue
+        if inp not in rows:
+            bad.append('stage %s takes its input from stage %s, which has no chunk table' % (st, inp)); continue
+        want = {ch: r[0] - r[2] for ch, r in rows[inp].items() if r[0] > r[2]}
+        got = {ch: r[0] for ch, r in rows[st].items()}
+        for ch in sorted(set(want) | set(got)):
+            if want.get(ch) != got.get(ch):
+                bad.append('stage %s chunk %s: input %s, stage %s leaves %s (input - DECIDED)'
+                           % (st, ch, got.get(ch, 'none'), inp, want.get(ch, 'none')))
+
+
 def norm_id(s):
     s = s.replace('\\', '/')
     if s.endswith('.v'):
@@ -395,6 +457,7 @@ def check(root, jobs):
                    % (' '.join('%s:%d' % (k, v[0]) for k, v in st.items()),
                       ' '.join('%s:%d' % (k, v[0]) for k, v in sorted(mst.items()))))
     check_chunks(root, per, bad)
+    check_stage_rules(root, per, bad)
     oth = other_claims(root)
     ov = sorted(t for t in set(tms) if t in oth)
     for t in ov[:20]:

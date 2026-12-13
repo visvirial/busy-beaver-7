@@ -75,7 +75,7 @@ jobs:
             --bouncer-out _build/ci/ci_sample_bouncers.v --bouncer-lemmas 2 --bouncer-s2-lemmas 1 \
             --ctl-out _build/ci/ci_sample_ctl.v --ctl-lemmas 2 \
             --bouncer-pf-out _build/ci/ci_sample_bouncers_pf.v --bouncer-pf-lemmas 2 --bouncer-s3-lemmas 1 \
-            --rrba-out _build/ci/ci_sample_rrba.v --rrba-lemmas 2 \
+            --rrba-out _build/ci/ci_sample_rrba.v --rrba-lemmas 2 --rrba-long-lemmas 1 --rrba-max-cost 30 \
             --halt-out _build/ci/ci_sample_halt.v --halt-lemmas 2 --halt-long-lemmas 1 --halt-max-cost 30
           files=(_build/ci/ci_sample.v _build/ci/ci_sample_bouncers.v _build/ci/ci_sample_bouncers_pf.v)
           [ -f _build/ci/ci_sample_ctl.v ] && files+=(_build/ci/ci_sample_ctl.v)   # only once certs/ctl/ exists
