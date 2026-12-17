@@ -168,9 +168,9 @@ bouncer stages 1 and 2, the CTL stages and the halters (11,491,770 machines, non
 `halters/` when the run started; stage A of the RRBA run, `certs/rrba/`, was later run on the machines that C2 left
 undecided). Its certificates carry the prefix parameters (`bouncer7 --pf`) and are checked with the `BouncersPF`
 checker (`bbatch.py --checker pf`). On a sample of 5,000 of these machines the L1 settings decided 42 (0.84%).
-The run itself ({{C2_WALL_START}} to {{C2_WALL_END}}, about {{C2_CORE_HOURS}} core-hours of CPU time:
-{{C2_DECIDE_CPU_HOURS}} for the decider stages, {{C2_COQ_CPU_HOURS}} for Coq) kept {{C2_BPF_SURVIVORS}} machines
-after `bpf` and decided {{C2_DECIDED}} ({{C2_DECIDED_PCT}}); every certificate was proven in Coq.
+The run itself (2026-12-09 11:47 UTC to 2026-12-16 10:12 UTC, about 66,379 core-hours of CPU time:
+61,543 for the decider stages, 4,836 for Coq) kept 5,597,376 machines
+after `bpf` and decided 76,412 (0.66%); every certificate was proven in Coq.
 
 ```sh
 tools/bouncers/make_shards.py residual_after_D.txt.gz shards --nshard 9000 --prefix c   # c0000 ... c8999, 1,276-1,277 machines

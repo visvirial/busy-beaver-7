@@ -13,7 +13,7 @@ decider `TC.v` internally and falls back to it.
 
 A second set of machines is proven non-halting as **bouncers**: `bouncer7` (a 7-state port of meithecatte's bouncer
 decider from busycoq's `beaver/`) found a certificate for 434,581 of the machines that the GPU scan left undecided
-and, in a later run with larger limits (run C2), for {{C2_PROVEN}} of the machines left after the CTL stages and
+and, in a later run with larger limits (run C2), for 76,412 of the machines left after the CTL stages and
 the halter searches,
 and each certificate is checked in Coq by the **bouncer checker** of this repository (`coq/framework/BouncersVM.v`,
 `BouncersVMT72.v`, `BouncersT72I.v`, and `BouncersPF.v` with a faster concrete prefix for the run-C2 certificates),
@@ -40,10 +40,10 @@ undecided with at least 5,000 tape records and at most 200 bouncer candidates, w
 cells and at most 100 candidates per machine; it decided 83,381 more machines, and every one of them was proven
 in Coq with the same checker. Stage 3 (run C2) ran `bouncer7` once more, with a budget of 10^10 steps and 2^22
 cells, records up to 8 GiB and at most 1000 candidates per machine, on the 11,491,770 machines left after stages 1
-and 2, the CTL stages A-D and the halters; it decided {{C2_DECIDED}} machines ({{C2_DECIDED_PCT}}), and every one of
+and 2, the CTL stages A-D and the halters; it decided 76,412 machines (0.66%), and every one of
 them was proven in Coq with the chunked-prefix variant of the checker (`coq/framework/BouncersPF.v`). The
-certificates of all three stages are in `certs/bouncers/` (gzip-compressed, {{BOUNCER_CERTS_MB}} MB; stage 2 in the
-files `<slice>_s2.certs.gz`, stage 3 in `c2_NN.certs.gz`); the {{BOUNCER_FILES_TOTAL}} proof files are not committed
+certificates of all three stages are in `certs/bouncers/` (gzip-compressed, 119 MB; stage 2 in the
+files `<slice>_s2.certs.gz`, stage 3 in `c2_NN.certs.gz`); the 35,191 proof files are not committed
 but rendered from the certificates by `scripts/gen_bouncers.py`, and the manifest `certs/bouncers/files.tsv` fixes
 the sha256 of every rendered file (see certs/README.md). No machine has more than one bouncer certificate, and no
 bouncer machine has a TC/CYCLER certificate or is listed as a halter (`scripts/check_sources.py` checks this).
@@ -65,20 +65,20 @@ every halting lemma compiled before publication: **finished**).
 | cyclers proven (`CYCLER`) | 292 |
 | bouncers proven (stage 1 of the bouncer run, `certs/bouncers/sNNNN.certs.gz`) | 351,200 |
 | bouncers proven (stage 2 of the bouncer run, `certs/bouncers/sNNNN_s2.certs.gz`) | 83,381 |
-| bouncers proven (stage 3 = run C2, `certs/bouncers/c2_NN.certs.gz`) | {{C2_PROVEN}} |
+| bouncers proven (stage 3 = run C2, `certs/bouncers/c2_NN.certs.gz`) | 76,412 |
 | CTL machines proven (stage A of the CTL run, `certs/ctl/aNNN.certs.gz`) | 44,422 |
 | CTL machines proven (stage B of the CTL run, `certs/ctl/bNNN.certs.gz`) | 175,381 |
 | CTL machines proven (stage C of the CTL run, `certs/ctl/cNNN.certs.gz`) | 173,004 |
 | CTL machines proven (stage D of the CTL run, `certs/ctl/dNNN.certs.gz`) | 79,459 |
 | RRBA machines proven (stage A of the RRBA run, `certs/rrba/aNNN.certs.gz`) | 770,762 |
-| non-halting lemmas in total (bitpack, bouncer, CTL and RRBA) | {{TOTAL_LEMMAS}} |
+| non-halting lemmas in total (bitpack, bouncer, CTL and RRBA) | 1,987,159 |
 | proof files (bitpack checker, `coq/proofs/`) | 11,098 |
-| proof files (bouncer checker, rendered from `certs/bouncers/`) | {{BOUNCER_FILES_TOTAL}} (stage 1: 13,279, stage 2: 10,602, stage 3: {{C2_FILES}}) |
+| proof files (bouncer checker, rendered from `certs/bouncers/`) | 35,191 (stage 1: 13,279, stage 2: 10,602, stage 3: 11,310) |
 | proof files (CTL checker, rendered from `certs/ctl/`) | 68,755 (stage A: 624, stage B: 35,220, stage C: 14,863, stage D: 18,048) |
 | proof files (RRBA, rendered from `certs/rrba/`) | 7,943 |
-| shards | 129 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun) + 1000 bouncer shards (`s0000` ... `s0999`) + 1,000 stage-2 bouncer shards (`s0000_s2` ... `s0999_s2`) + {{C2_CERT_FILES}} stage-3 bouncer shards (`c2_00` ... `c2_89`) + 960 CTL shards (`a000` ... `a239` of stage A, `b000` ... `b239` of stage B, `c000` ... `c239` of stage C, `d000` ... `d239` of stage D, in `certs/ctl/`; the stage-B CTL shards are unrelated to the main-scan shards `b000` ... `b126` in `certs/`) + 484 RRBA shards (`a000` ... `a538` of stage A, in `certs/rrba/`) |
+| shards | 129 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun) + 1000 bouncer shards (`s0000` ... `s0999`) + 1,000 stage-2 bouncer shards (`s0000_s2` ... `s0999_s2`) + 90 stage-3 bouncer shards (`c2_00` ... `c2_89`) + 960 CTL shards (`a000` ... `a239` of stage A, `b000` ... `b239` of stage B, `c000` ... `c239` of stage C, `d000` ... `d239` of stage D, in `certs/ctl/`; the stage-B CTL shards are unrelated to the main-scan shards `b000` ... `b126` in `certs/`) + 484 RRBA shards (`a000` ... `a538` of stage A, in `certs/rrba/`) |
 | machines in `certs/legacy.txt` (proven with `TC.v` instead) | 0 |
-| holdouts neither proven non-halting here nor listed as halters: 12,662,080 holdouts - 233,138 `TC`/`CYCLER` - 434,581 bouncers of stages 1 and 2 - 472,266 CTL machines of stages A-D - 30,325 halters (`halters/`, proven to halt in `certs/halt/`) = 11,491,770 (the input of run C2) - {{C2_PROVEN}} bouncers of stage 3 (run C2) = {{C2_SURVIVORS}} - 770,762 RRBA machines of stage A (run only on C2 survivors, in 4,016 of the 9,000 chunks) | {{OPEN_HOLDOUTS}} |
+| holdouts neither proven non-halting here nor listed as halters: 12,662,080 holdouts - 233,138 `TC`/`CYCLER` - 434,581 bouncers of stages 1 and 2 - 472,266 CTL machines of stages A-D - 30,325 halters (`halters/`, proven to halt in `certs/halt/`) = 11,491,770 (the input of run C2) - 76,412 bouncers of stage 3 (run C2) = 11,415,358 - 770,762 RRBA machines of stage A (run only on C2 survivors, in 4,016 of the 9,000 chunks) | 10,644,596 |
 | halting holdouts listed in [halters/halters.tsv](halters/halters.tsv) (main scan) | 6,009 |
 | long halters (2^30 < steps <= 2^34) found among 1,746,757 sampled `UNKNOWN` machines ([halters/halters_ext.tsv](halters/halters_ext.tsv)) | 5,841 (estimated about 43,400 in the whole list, from the uniform part of the sample) |
 | halters found by simulating all 11,982,511 remaining holdouts for 10^10 steps ([halters/halters_sweep.tsv](halters/halters_sweep.tsv), every step count confirmed by a second, naive simulation) | 18,475 |
@@ -95,7 +95,7 @@ from `certs/ctl/` and compiled with `scripts/build.sh` (busycoq `d7ff927` plus t
 before the commit: no failure, only the allowed CTL axioms (primitive integers and arrays and their specifications).
 Every stage-C and stage-D lemma was compiled in the Coq check of the CTL run, and every stage-C and stage-D proof
 file again with `scripts/build.sh` before the commit (see the build cost below). Every stage-3 lemma was compiled
-in the Coq pass of run C2 (files of 4 lemmas, the same checker and lemma text) on the compute hosts; {{C2_REBUILD}} Every stage-A RRBA lemma was
+in the Coq pass of run C2 (files of 4 lemmas, the same checker and lemma text) on the compute hosts; a spread of 8 stage-3 proof files was compiled again from the repository layout with `scripts/build.sh` before the commit (no failure). Every stage-A RRBA lemma was
 compiled (Coq 8.20.1, busycoq `d7ff927`) in the Coq check of the RRBA run, in files of at most 100 lemmas, with the
 lemma text that `scripts/gen_rrba.py` renders; the files of the repository layout (other packing) are verified by
 the `verify` workflow, and a sample of them was compiled with `scripts/build.sh` before the commit.
@@ -105,7 +105,7 @@ Halt certificates and proof files: added 2026-12-12. Every halting lemma was com
 300 s instead of the 5,850 files of the repository layout): 30,325 of 30,325 lemmas, no failure, every one
 closed under the global context.
 
-Last update: {{LAST_UPDATE}} UTC
+Last update: 2026-12-17 UTC
 <!-- STATUS:END -->
 
 ## What is proven
@@ -347,7 +347,7 @@ CTL files about 1.0 GB).
 
 ```sh
 git clone --recursive <this repository>    # or: git submodule update --init
-scripts/build.sh -j 4                      # everything (about {{ALL_EST_CORE_HOURS}} core-hours for {{ALL_LEMMAS}} lemmas, see below)
+scripts/build.sh -j 4                      # everything (about 6,700 core-hours for 2,017,484 lemmas, see below)
 scripts/build.sh --framework-only          # busycoq deps + framework only (< 1 minute)
 scripts/build.sh coq/proofs/b000/b000_B0001.v   # selected files
 scripts/build.sh _build/bouncers/s0000/s0000_X0001.v   # selected bouncer files (rendered first)
@@ -413,10 +413,10 @@ files of about 300 s. Rendering them writes about 2.8 GB more. All 10,602 stage-
 `scripts/build.sh` on 12 machines in about 8.7 hours of wall-clock time, with no failure; the actual cost was 1.5 to
 2.2 times the estimate above on those machines.
 
-The stage-3 files (`c2_NN/`, run C2) are estimated at {{C2_EST_CORE_HOURS}} core-hours on the reference machine
+The stage-3 files (`c2_NN/`, run C2) are estimated at 2,268 core-hours on the reference machine
 (`scripts/gen_bouncers.py` with the chunked prefix: `0.16 s + n0 * 5e-9 s + n1 * 2.8e-7 s` per lemma, files of about
-600 s); rendering them writes about {{C2_RENDER_GB}} GB more. Measured in the Coq pass of run C2 (one coqc per core,
-local and rented hosts): {{C2_QED_AVG_S}} s per lemma on average, at most {{C2_QED_MAX_S}} s, {{C2_COQ_CPU_HOURS}}
+600 s); rendering them writes about 4.73 GB more. Measured in the Coq pass of run C2 (one coqc per core,
+local and rented hosts): 225.6 s per lemma on average, at most 2,036 s, 4,836
 core-hours in total.
 
 `build.sh`:

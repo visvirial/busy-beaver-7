@@ -112,16 +112,16 @@ same state at the same end and the new symbolic tape is a special case of the ol
   Stage 3 (run C2, `tools/bouncers/run_shard.sh s5`) ran on the 11,491,770 machines left after stages 1 and 2, the
   CTL stages A-D and the halters, cut into 9,000 slices `c0000` ... `c8999`, with a budget of 10^10 steps and 2^22
   cells, tape records up to 8 GiB and at most 1000 candidates per machine (the same prefilter first; it kept
-  {{C2_BPF_SURVIVORS}} machines, {{C2_BPF_SURVIVORS_PCT}}). It decided {{C2_DECIDED}} more machines
-  ({{C2_DECIDED_PCT}}); `bouncer7 --pf` also wrote the prefix parameters of the stage-3 checker (below). No decided
-  machine halts within the budget ({{C2_HALT}} halters among the decider's results, as expected after the halting
+  5,597,376 machines, 48.7%). It decided 76,412 more machines
+  (0.66%); `bouncer7 --pf` also wrote the prefix parameters of the stage-3 checker (below). No decided
+  machine halts within the budget (0 halters among the decider's results, as expected after the halting
   sweep). As in stages 1 and 2, every slice was also checked by a spot check of the prefilter (3 dropped machines per
   slice re-run without it: none decided) and by `certsim`, an independent simulator, on 2 certificates per slice for
-  at least 10^10 steps: {{C2_CERTSIM_NOHALT}} of {{C2_CERTSIM}} consistent with the certificate to the end,
-  {{C2_CERTSIM_TAPE}} consistent until `certsim`'s fixed tape of 2^25 cells was exhausted, none contradicting it.
+  at least 10^10 steps: 15,271 of 17,303 consistent with the certificate to the end,
+  2,032 consistent until `certsim`'s fixed tape of 2^25 cells was exhausted, none contradicting it.
   Some certificates take `certsim` days, so its run was capped at 12 h of wall-clock time per slice (`XCMAX` in
   `run_shard.sh`; slices started before the cap was added were stopped the same way after 12 h): in
-  {{C2_CERTSIM_CAPPED}} slices the cap was reached first and {{C2_CERTSIM_UNFINISHED}} sampled certificates were not
+  450 slices the cap was reached first and 683 sampled certificates were not
   finished (their rows are absent; the rows finished before the cap are counted above). The sample is a cross-check
   only: every certificate is checked by Coq.
 - **Coq**: `verify_bouncer_t72i_correct` (`coq/framework/BouncersT72I.v`): the same certificate semantics as
@@ -137,8 +137,8 @@ same state at the same end and the new symbolic tape is a special case of the ol
   compiled in the bouncer run on the compute hosts (files of 30 lemmas) and again, in the repository layout, with
   `scripts/build.sh` before the commit. Every one of the 83,381 stage-2 lemmas was compiled in the bouncer run
   (files of 10 lemmas, the same checker and lemma text); The stage-2 files were compiled in full before publication, split over several machines by file list; the logs were checked with scripts/check_log.py.
-  Every one of the {{C2_PROVEN}} stage-3 lemmas was compiled in the Coq pass of run C2 (files of 4 lemmas, the same
-  checker and lemma text; {{C2_QED_AVG_S}} s per lemma on average, at most {{C2_QED_MAX_S}} s); {{C2_REBUILD}}
+  Every one of the 76,412 stage-3 lemmas was compiled in the Coq pass of run C2 (files of 4 lemmas, the same
+  checker and lemma text; 225.6 s per lemma on average, at most 2,036 s); a spread of 8 stage-3 proof files was compiled again from the repository layout with `scripts/build.sh` before the commit (no failure).
 
 ## 2c. CTL machines (stages A, B, C and D of the CTL run)
 
@@ -296,10 +296,10 @@ The families are disjoint (`scripts/check_sources.py`), and each later run took 
  -    472,266  CTL machines of stages A-D (2c)
  -     30,325  halters (2d; proven to halt in 2e)
  = 11,491,770  input of run C2
- - {{C2_PROVEN_W10}}  bouncers of stage 3 (run C2, 2b)
- = {{C2_SURVIVORS_W10}}  left after run C2
+ -     76,412  bouncers of stage 3 (run C2, 2b)
+ = 11,415,358  left after run C2
  -    770,762  RRBA machines of stage A (2c'; run on the C2 survivors of 4,016 of the 9,000 chunks)
- = {{OPEN_HOLDOUTS_W10}}  holdouts neither proven non-halting here nor listed as halters
+ = 10,644,596  holdouts neither proven non-halting here nor listed as halters
 ```
 
 ## 3. Verification chain
