@@ -119,6 +119,11 @@ same state at the same end and the new symbolic tape is a special case of the ol
   slice re-run without it: none decided) and by `certsim`, an independent simulator, on 2 certificates per slice for
   at least 10^10 steps: {{C2_CERTSIM_NOHALT}} of {{C2_CERTSIM}} consistent with the certificate to the end,
   {{C2_CERTSIM_TAPE}} consistent until `certsim`'s fixed tape of 2^25 cells was exhausted, none contradicting it.
+  Some certificates take `certsim` days, so its run was capped at 12 h of wall-clock time per slice (`XCMAX` in
+  `run_shard.sh`; slices started before the cap was added were stopped the same way after 12 h): in
+  {{C2_CERTSIM_CAPPED}} slices the cap was reached first and {{C2_CERTSIM_UNFINISHED}} sampled certificates were not
+  finished (their rows are absent; the rows finished before the cap are counted above). The sample is a cross-check
+  only: every certificate is checked by Coq.
 - **Coq**: `verify_bouncer_t72i_correct` (`coq/framework/BouncersT72I.v`): the same certificate semantics as
   `verify_bouncer`, reimplemented with structural `Fixpoint`s over binary step counts so that `vm_compute` evaluates
   it in time linear in the steps (busycoq's `Program`/well-founded definitions are exponential under `vm_compute`),

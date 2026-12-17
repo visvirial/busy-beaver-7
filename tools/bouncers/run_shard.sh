@@ -35,13 +35,14 @@ B7=$BIN/bouncer7; BPF=$BIN/bpf; CS=$BIN/certsim; BB=$H/bbatch.py
 STAGES=${STAGES:-all}; CHK=t72i; PF=()
 case $MODE in
   s3) LIM=(--time-limit 100000000 --space-limit 262144 --max-record-mb 512); EXTRA=()
-      NB=30; CTO=${CTO:-3600}; XC=20; SPOT=5; XSTEPS=100000000 ;;
+      NB=30; CTO=${CTO:-3600}; XC=20; SPOT=5; XSTEPS=100000000; XCMAX=${XCMAX:-0} ;;
   s4) LIM=(--time-limit 1000000000 --space-limit 1048576 --max-record-mb 2048); EXTRA=(--max-candidates 100)
-      NB=10; CTO=${CTO:-7200}; XC=1000000; SPOT=3; XSTEPS=1000000000 ;;
+      NB=10; CTO=${CTO:-7200}; XC=1000000; SPOT=3; XSTEPS=1000000000; XCMAX=${XCMAX:-0} ;;
   # s5 (run C2): Qed up to ~800 s per lemma on a rin core (~2.2x that on a rented vCPU); certsim runs at least XSTEPS
-  # steps per certificate (~40 s at 1e10), so only a sample
+  # steps per certificate (~40 s at 1e10), so only a sample. Some certificates take days in certsim, so its wall clock
+  # is capped at XCMAX seconds (s5: 12 h; 0 = no cap): see the xc stage below.
   s5) LIM=(--time-limit 10000000000 --space-limit 4194304 --max-record-mb 8192); EXTRA=(--max-candidates 1000)
-      PF=(--pf); CHK=pf; NB=4; CTO=${CTO:-21600}; XC=2; SPOT=3; XSTEPS=10000000000 ;;
+      PF=(--pf); CHK=pf; NB=4; CTO=${CTO:-21600}; XC=2; SPOT=3; XSTEPS=10000000000; XCMAX=${XCMAX:-43200} ;;
   *) echo "run_shard.sh: bad mode $MODE" >&2; exit 2 ;;
 esac
 case $STAGES in all|decide|coq) ;; *) echo "run_shard.sh: bad STAGES $STAGES" >&2; exit 2 ;; esac
@@ -97,7 +98,14 @@ fi
 
 if ! stage xc; then
   shuf -n $XC --random-source=<(yes "$SH$MODE") dec.certs > xc.in
-  timed xc "$CS" $XSTEPS < xc.in > xc.tsv 2> xc.err || fail "certsim rc=$?"
+  # certsim is a sanity check on a sample (Coq checks every certificate): when it reaches the XCMAX wall-clock cap
+  # (timeout rc 124), the rows it finished are kept, xc.timeout says so and the stage still counts as done.
+  timed xc timeout "$XCMAX" "$CS" $XSTEPS < xc.in > xc.tsv 2> xc.err; rc=$?
+  if [ $rc = 124 ]; then
+    echo "certsim wall-clock cap $XCMAX s reached; $(tsvrows xc.tsv) of $(wc -l < xc.in) sampled certificates finished" > xc.timeout
+    sed -i '/^Command /d' xc.time 2> /dev/null   # GNU time prepends "Command exited with non-zero status 124"
+    log "WARNING: certsim stopped at the $XCMAX s cap (xc.timeout)"
+  elif [ $rc != 0 ]; then fail "certsim rc=$rc"; fi
   # every sampled certificate: NOHALT, edge condition at n0, at least 2 matches with growing counts
   bad=$(awk -F'\t' '$1!~/^#/ && $1!="tm" && !($4=="NOHALT" && $5=="1" && $8=="1" && $7>=2)' xc.tsv | wc -l)
   [ "$bad" = 0 ] || log "WARNING: certsim: $bad certificates without NOHALT/edge/growing matches (see xc.tsv)"
