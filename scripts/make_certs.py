@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """make_certs.py: build certs/<shard>.tsv from the gpulin result rows and the tools/tcplan.c budgets.
 
-usage: scripts/make_certs.py --rows DIR --tcplan FILE [--tcplan FILE ...] [--tm1 FILE] [--expect FILE] [--root R]
+usage: scripts/make_certs.py --rows DIR --tcplan FILE [--tcplan FILE ...] [--tm1 FILE] [--expect FILE] [--add] [--root R]
 
   --rows DIR     DIR/<shard>.tsv for every shard (b000 ... b126 of the main scan, r000 ... of the rerun of the
                  OUT machines): the TC and CYCLER rows of that gpulin output chunk, unchanged (13 tab-separated
@@ -12,9 +12,13 @@ usage: scripts/make_certs.py --rows DIR --tcplan FILE [--tcplan FILE ...] [--tm1
   --tm1 FILE     optional, one TM per line: TC machines that use the fallback budget T_m1 instead of T_min
   --expect FILE  optional gpulin result file (same 13 columns, e.g. the final result list of the whole scan):
                  its TC and CYCLER rows must be exactly the rows read from --rows (as a set, column by column)
+  --add          add new shards only: write certs/<shard>.tsv for the shards of --rows, which must not exist yet,
+                 and keep every other certs/*.tsv; a TM that already has a row in another certs/*.tsv is a problem
+                 (used for the g* shards of the 2^34 pass over the remaining holdouts, whose input excludes the
+                 machines of the existing shards)
   --root R       repository root (default: the parent of scripts/)
 
-Every existing certs/<shard>.tsv is replaced (certs/legacy.txt and other files are left alone). The `file` and
+Without --add, every existing certs/<shard>.tsv is replaced (certs/legacy.txt and other files are left alone). The `file` and
 `lemma` columns are written as `-`; run scripts/gen_bitpack.py afterwards, which renders coq/proofs/ and fills them.
 
 Budget rule (the same as on the compute hosts of the earlier TC.v run):
@@ -28,7 +32,7 @@ status OK or NF (HALT aborts). Output rows of a shard are in input order; gen_bi
 import argparse, glob, os, re, sys
 
 TMRE = re.compile(r'^(?:[01][LR][A-G]|---){2}(?:_(?:[01][LR][A-G]|---){2}){6}$')
-SHARDRE = re.compile(r'^[br]\d{3}$')
+SHARDRE = re.compile(r'^[bgr]\d{3}$')
 HEADER = 'tm\tkind\tt0\tp\td\tL\tR\tT\tn0\tfile\tlemma\n'
 
 
@@ -51,6 +55,7 @@ def main():
     ap.add_argument('--tcplan', action='append', required=True)
     ap.add_argument('--tm1')
     ap.add_argument('--expect')
+    ap.add_argument('--add', action='store_true')
     ap.add_argument('--root', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
     a = ap.parse_args()
     root = os.path.abspath(a.root)
@@ -80,6 +85,16 @@ def main():
 
     seen = {}
     certs = {}
+    cdir = os.path.join(root, 'certs')
+    if a.add:
+        for f in sorted(glob.glob(os.path.join(cdir, '*.tsv'))):
+            old = os.path.basename(f)[:-4]
+            if old in shards:
+                bad.append('--add: certs/%s.tsv exists already' % old); continue
+            for l in open(f):
+                tm = l.split('\t', 1)[0]
+                if tm != 'tm':
+                    seen[tm] = 'certs/' + old
     n = {'TC': 0, 'CYCLER': 0, 'T_m1': 0, 'NF': 0}
     for shard, rows in shards.items():
         out = []
@@ -134,10 +149,10 @@ def main():
         for b in bad[:100]:
             print('PROBLEM', b)
         sys.exit('make_certs.py: %d problems, nothing written' % len(bad))
-    cdir = os.path.join(root, 'certs')
     os.makedirs(cdir, exist_ok=True)
-    for f in glob.glob(os.path.join(cdir, '*.tsv')):
-        os.remove(f)
+    if not a.add:
+        for f in glob.glob(os.path.join(cdir, '*.tsv')):
+            os.remove(f)
     for shard, out in sorted(certs.items()):
         with open(os.path.join(cdir, shard + '.tsv'), 'w') as f:
             f.write(HEADER + ''.join(r + '\n' for r in out))

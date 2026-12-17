@@ -24,8 +24,8 @@ Machines listed in certs/legacy.txt (one TM per line, optional) are rendered ins
 certificate that the bitpack checker rejects but TC.v accepts.
 
 Packing (deterministic, depends only on the certificate rows): per shard, the rows are sorted by estimated Qed
-time and then by TM; files are filled in this order and closed when the estimate reaches TARGET_S seconds or the
-file has MAX_PER_FILE lemmas. Files are coq/proofs/<shard>/<shard>_B<nnnn>.v (bitpack). The time estimate is
+time and then by TM; files are filled in this order and closed when the estimate reaches the target of the shard
+family (TARGET_BY_FAMILY: 45 s for the shards b* and r*, 300 s for g*) or the file has MAX_PER_FILE lemmas. Files are coq/proofs/<shard>/<shard>_B<nnnn>.v (bitpack). The time estimate is
 the regression measured on the reference machine (Coq 8.20.1, one core):
     bitpack: 0.29 s + T / 1.15e8 + (P / 6.8e7 if P > 4096 else 2P / 3.3e6) per lemma, + 0.7 s per file
              (0.13 s table construction + 0.16 s for the lemma's Print Assumptions and elaboration)
@@ -34,10 +34,13 @@ the regression measured on the reference machine (Coq 8.20.1, one core):
 import argparse, collections, glob, os, re, sys
 
 TARGET_S = 45.0
+# per shard family (first letter of the shard name): b = main scan, r = OUT rerun, g = the 2^34 gpulin pass over the
+# remaining holdouts ("plan A", 2026-12); its lemmas take about 30-400 s each, so its files are packed to 300 s
+TARGET_BY_FAMILY = {'b': TARGET_S, 'r': TARGET_S, 'g': 300.0}
 MAX_PER_FILE = 300
 FILE_S = 0.7
 TMRE = re.compile(r'^(?:[01][LR][A-G]|---){2}(?:_(?:[01][LR][A-G]|---){2}){6}$')
-SHARDRE = re.compile(r'^[br]\d{3}$')
+SHARDRE = re.compile(r'^[bgr]\d{3}$')
 HEADER = 'tm\tkind\tt0\tp\td\tL\tR\tT\tn0\tfile\tlemma\n'
 
 HDR = """(* BB(7) holdouts: non-halting by the bitpack checker (coq/framework/BPTC.v: bp_TC2_spec, bp_CY2_spec).
@@ -152,9 +155,10 @@ def plan(root, bad):
             part = sorted((r for r in rows if (r.tm in legacy) == leg), key=lambda r: (est_row(r, leg), r.tm))
             cur, est, nf = [], FILE_S, 0
             groups = []
+            target = TARGET_BY_FAMILY[shard[0]]
             for r in part:
                 cur.append(r); est += est_row(r, leg)
-                if est >= TARGET_S or len(cur) >= MAX_PER_FILE:
+                if est >= target or len(cur) >= MAX_PER_FILE:
                     groups.append(cur); cur, est = [], FILE_S
             if cur:
                 groups.append(cur)
