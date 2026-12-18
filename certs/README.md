@@ -201,7 +201,9 @@ got a certificate:
 | D | {{RRBA2_SHARD_RANGE_D}} | the {{RRBA2_INPUT_D}} machines of the stage-C chunks that stage C did not decide | `RA` -> `RB` -> `RC4` | {{RRBA2_DECIDED_D}} | {{RRBA2_PROVEN_D}} |
 
 The {{RRBA2_FAILED}} DECIDED machines whose lemma failed in the Coq check ({{RRBA2_FAILED_BY_CONFIG}}) have no
-certificate and are counted as open below. Every chunk of stages B, C and D was run only once, its input was checked
+certificate and are counted as open below. {{RRBA2_PREPROVEN}} DECIDED machines of stages B-D already had a
+`TC`/`CYCLER` certificate of the second gpulin pass (plan A, `certs/gNNN.tsv`, published first) and get no RRBA
+certificate. Every chunk of stages B, C and D was run only once, its input was checked
 against the run outputs of the stage it comes from (stage A, run C2, stage C) before publication, and no machine of
 stages B-D has a stage-A, stage-3 (or any other C2-decided), TC/CYCLER, bouncer or CTL certificate or a halters row.
 Together: 11,491,770 machines in the C2 list - 76,412 of stage 3 = 11,415,358, - 770,762 RRBA machines of stage A =

@@ -279,7 +279,8 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
   failing file split down to single lemmas) on rented hosts, Coq 8.20.1, busycoq `d7ff927`, the library compiled on
   each host. {{RRBA2_PROVEN}} lemmas compiled ({{RRBA2_PROVEN_B}} / {{RRBA2_PROVEN_C}} / {{RRBA2_PROVEN_D}}), every
   log accepted by `rbatch.py check` (one `Qed` per lemma, axioms within the allowlist); {{RRBA2_FAILED}} failed
-  ({{RRBA2_FAILED_BY_CONFIG}}) and are left out: their machines are counted as open. Coq time:
+  ({{RRBA2_FAILED_BY_CONFIG}}) and are left out: their machines are counted as open. {{RRBA2_PREPROVEN}} DECIDED
+  machines that already had a plan-A `TC`/`CYCLER` certificate (2g) get no RRBA certificate. Coq time:
   {{RRBA2_COQ_CORE_HOURS}} core-hours of coqc wall time, median Qed time {{RRBA2_QED_MEDIAN_S}} s
   ({{RRBA2_QED_MEDIAN_RC4_S}} s for `RC4`), at most {{RRBA2_QED_MAX_S}} s. A publication script built `certs/rrba/`
   with `scripts/make_rrba_certs.py` from the decide output of every chunk joined with its Coq result, after checking

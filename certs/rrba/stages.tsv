@@ -3,3 +3,6 @@
 # chunk is the input of the same chunk in that stage minus the machines that stage DECIDED there.
 stage	input	runner
 a	C2	rrba72, the OCaml extraction of RRBA72.decide_loop2 (tools/rrba/build.sh, runner source ed3c1a7)
+b	a	rrba-rs, the Rust port of RRBA72.decide_loop2 (static binary, sha256 18042119a1af88e69f045c14329dad5c354a844c0b6cb9d38b0e183c3c91e53f; docs/method.md)
+c	C2	rrba-rs, the Rust port of RRBA72.decide_loop2 (static binary, sha256 18042119a1af88e69f045c14329dad5c354a844c0b6cb9d38b0e183c3c91e53f; docs/method.md)
+d	c	rrba-rs, the Rust port of RRBA72.decide_loop2 (static binary, sha256 18042119a1af88e69f045c14329dad5c354a844c0b6cb9d38b0e183c3c91e53f; docs/method.md)
