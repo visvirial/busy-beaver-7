@@ -265,24 +265,24 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
   larger than `rrba72`'s would have been, and every decided machine still has to pass Coq.
 - **Stages B-D** (`certs/rrba/bNNN`, `cNNN`, `dNNN`; `rrba-rs`; `docs/rrba_stage<STAGE>_configs.tsv`):
   - stage B: `RA` (loop2, `min_b` (0, 16), `n_skip` 0, `k` 5, `maxT` 1000, 30 s CPU), `RB` (`k` 6, `maxT` 3000, 20 s)
-    and `RC4` (`n_skip` 1, `k` 6, `maxT` 10^4, 4 s) on the {{RRBA2_INPUT_B}} machines that stage A did not decide (its
-    4,016 chunks): {{RRBA2_DECIDED_B}} DECIDED ({{RRBA2_DECIDED_B_RA}} `RA`, {{RRBA2_DECIDED_B_RB}} `RB`,
-    {{RRBA2_DECIDED_B_RC4}} `RC4`);
-  - stage C: `RL` (as in stage A) on {{RRBA2_CHUNKS_C}} further chunks of run C2 whose C2 run had finished
-    ({{RRBA2_INPUT_C}} machines after removing the {{RRBA2_C2_DECIDED_C}} that C2 decided in them):
-    {{RRBA2_DECIDED_C}} DECIDED;
-  - stage D: the cascade of stage B on the {{RRBA2_INPUT_D}} machines that stage C did not decide:
-    {{RRBA2_DECIDED_D}} DECIDED ({{RRBA2_DECIDED_D_RA}} `RA`, {{RRBA2_DECIDED_D_RB}} `RB`, {{RRBA2_DECIDED_D_RC4}}
+    and `RC4` (`n_skip` 1, `k` 6, `maxT` 10^4, 4 s) on the 4,323,723 machines that stage A did not decide (its
+    4,016 chunks): 235,465 DECIDED (24,830 `RA`, 51,952 `RB`,
+    158,683 `RC4`);
+  - stage C: `RL` (as in stage A) on 4,984 further chunks of run C2 whose C2 run had finished
+    (6,320,873 machines after removing the 42,465 that C2 decided in them):
+    975,701 DECIDED;
+  - stage D: the cascade of stage B on the 5,345,172 machines that stage C did not decide:
+    296,270 DECIDED (30,649 `RA`, 66,005 `RB`, 199,616
     `RC4`).
 
   Coq check: `run_shard.sh` (Coq stages only, `rbatch.py`, files of at most 10 lemmas, 1,800 s per coqc run, a
   failing file split down to single lemmas) on rented hosts, Coq 8.20.1, busycoq `d7ff927`, the library compiled on
-  each host. {{RRBA2_PROVEN}} lemmas compiled ({{RRBA2_PROVEN_B}} / {{RRBA2_PROVEN_C}} / {{RRBA2_PROVEN_D}}), every
-  log accepted by `rbatch.py check` (one `Qed` per lemma, axioms within the allowlist); {{RRBA2_FAILED}} failed
-  ({{RRBA2_FAILED_BY_CONFIG}}) and are left out: their machines are counted as open. {{RRBA2_PREPROVEN}} DECIDED
+  each host. 1,507,369 lemmas compiled (235,464 / 975,701 / 296,204), every
+  log accepted by `rbatch.py check` (one `Qed` per lemma, axioms within the allowlist); 11 failed
+  (11 `RC4`) and are left out: their machines are counted as open. 56 DECIDED
   machines that already had a plan-A `TC`/`CYCLER` certificate (2g) get no RRBA certificate. Coq time:
-  {{RRBA2_COQ_CORE_HOURS}} core-hours of coqc wall time, median Qed time {{RRBA2_QED_MEDIAN_S}} s
-  ({{RRBA2_QED_MEDIAN_RC4_S}} s for `RC4`), at most {{RRBA2_QED_MAX_S}} s. A publication script built `certs/rrba/`
+  3,805 core-hours of coqc wall time, median Qed time 2.5 s
+  (22.9 s for `RC4`), at most 1787.9 s. A publication script built `certs/rrba/`
   with `scripts/make_rrba_certs.py` from the decide output of every chunk joined with its Coq result, after checking
   on the full run data: the input of every chunk follows the rule of `certs/rrba/stages.tsv` (stage B: the stage-A
   input of the chunk minus the stage-A machines; stage C: the C2 chunk, i.e. lines `i`, `i + 9000`, ... of the C2
@@ -378,8 +378,8 @@ The families are disjoint (`scripts/check_sources.py`), and each later run took 
  -     21,214  TC / CYCLER of the second gpulin pass (2g)
  -     21,151  halters of the second gpulin pass (2g; proven to halt in 2e)
  = 10,602,231
- - {{RRBA2_PROVEN_W10}}  RRBA machines of stages B-D (2c'; on what stage A, resp. C2 and stage C, left in their chunks)
- = {{RRBA2_OPEN_HOLDOUTS_W10}}  holdouts neither proven non-halting here nor listed as halters
+ -  1,507,369  RRBA machines of stages B-D (2c'; on what stage A, resp. C2 and stage C, left in their chunks)
+ =  9,094,862  holdouts neither proven non-halting here nor listed as halters
 ```
 
 ## 3. Verification chain

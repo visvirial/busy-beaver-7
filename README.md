@@ -63,9 +63,9 @@ machine decided by stage A or stage B of the CTL run has a CTL proof here (both 
 machine decided by stage C or stage D of the CTL run has a CTL proof here (both stages **finished**); every machine
 decided by run C2 (stage 3 of the bouncer proofs) has a bouncer proof here (**finished**); every machine decided by
 stage A of the RRBA run (4,016 of the 9,000 input chunks) has an RRBA proof here; every machine decided by stages B,
-C or D of the RRBA run (`RL` on {{RRBA2_RRBA_CHUNKS}} of the 9,000 input chunks, the cascade `RA` -> `RB` -> `RC4` on
-the leftovers) whose lemma compiled in the Coq check of the run has an RRBA proof here ({{RRBA2_FAILED}} DECIDED
-machines whose lemma failed are left out and stay open; {{RRBA2_RUN_STATE}}); every `TC`/`CYCLER` machine and every
+C or D of the RRBA run (`RL` on 9,000 of the 9,000 input chunks, the cascade `RA` -> `RB` -> `RC4` on
+the leftovers) whose lemma compiled in the Coq check of the run has an RRBA proof here (11 DECIDED
+machines whose lemma failed are left out and stay open; **finished** on all 9,000 chunks); every `TC`/`CYCLER` machine and every
 halter of the second gpulin pass (plan A) that no other family covers has a proof here (**finished**); every machine
 of the four halter tables in `halters/` has a halting proof here (`certs/halt/`; every halting lemma compiled before
 publication: **finished**).
@@ -84,17 +84,17 @@ publication: **finished**).
 | CTL machines proven (stage C of the CTL run, `certs/ctl/cNNN.certs.gz`) | 173,004 |
 | CTL machines proven (stage D of the CTL run, `certs/ctl/dNNN.certs.gz`) | 79,459 |
 | RRBA machines proven (stage A of the RRBA run, `certs/rrba/aNNN.certs.gz`) | 770,762 |
-| RRBA machines proven (stage B: cascade `RA` -> `RB` -> `RC4` on the stage-A leftovers, `certs/rrba/bNNN.certs.gz`) | {{RRBA2_PROVEN_B}} |
-| RRBA machines proven (stage C: `RL` on {{RRBA2_CHUNKS_C}} further input chunks, `certs/rrba/cNNN.certs.gz`) | {{RRBA2_PROVEN_C}} |
-| RRBA machines proven (stage D: cascade `RA` -> `RB` -> `RC4` on the stage-C leftovers, `certs/rrba/dNNN.certs.gz`) | {{RRBA2_PROVEN_D}} |
-| non-halting lemmas in total (bitpack, bouncer, CTL and RRBA) | {{RRBA2_TOTAL_LEMMAS}} |
+| RRBA machines proven (stage B: cascade `RA` -> `RB` -> `RC4` on the stage-A leftovers, `certs/rrba/bNNN.certs.gz`) | 235,464 |
+| RRBA machines proven (stage C: `RL` on 4,984 further input chunks, `certs/rrba/cNNN.certs.gz`) | 975,701 |
+| RRBA machines proven (stage D: cascade `RA` -> `RB` -> `RC4` on the stage-C leftovers, `certs/rrba/dNNN.certs.gz`) | 296,204 |
+| non-halting lemmas in total (bitpack, bouncer, CTL and RRBA) | 3,515,742 |
 | proof files (bitpack checker, `coq/proofs/`) | 15,342 (main scan and rerun: 11,098, plan A: 4,244) |
 | proof files (bouncer checker, rendered from `certs/bouncers/`) | 35,191 (stage 1: 13,279, stage 2: 10,602, stage 3: 11,310) |
 | proof files (CTL checker, rendered from `certs/ctl/`) | 68,755 (stage A: 624, stage B: 35,220, stage C: 14,863, stage D: 18,048) |
-| proof files (RRBA, rendered from `certs/rrba/`) | {{RRBA_FILES_ALL}} (stage A: 7,943, stage B: {{RRBA2_FILES_B}}, stage C: {{RRBA2_FILES_C}}, stage D: {{RRBA2_FILES_D}}) |
-| shards | 151 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun, `g000` ... `g021` of plan A) + 1000 bouncer shards (`s0000` ... `s0999`) + 1,000 stage-2 bouncer shards (`s0000_s2` ... `s0999_s2`) + 90 stage-3 bouncer shards (`c2_00` ... `c2_89`) + 960 CTL shards (`a000` ... `a239` of stage A, `b000` ... `b239` of stage B, `c000` ... `c239` of stage C, `d000` ... `d239` of stage D, in `certs/ctl/`; the stage-B CTL shards are unrelated to the main-scan shards `b000` ... `b126` in `certs/`) + {{RRBA_SHARDS_ALL}} RRBA shards (`a000` ... `a538` of stage A, {{RRBA2_SHARD_RANGE_B}} of stage B, {{RRBA2_SHARD_RANGE_C}} of stage C, {{RRBA2_SHARD_RANGE_D}} of stage D, in `certs/rrba/`; unrelated to the CTL and main-scan shards of the same names) |
+| proof files (RRBA, rendered from `certs/rrba/`) | 64,415 (stage A: 7,943, stage B: 20,496, stage C: 10,096, stage D: 25,880) |
+| shards | 151 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun, `g000` ... `g021` of plan A) + 1000 bouncer shards (`s0000` ... `s0999`) + 1,000 stage-2 bouncer shards (`s0000_s2` ... `s0999_s2`) + 90 stage-3 bouncer shards (`c2_00` ... `c2_89`) + 960 CTL shards (`a000` ... `a239` of stage A, `b000` ... `b239` of stage B, `c000` ... `c239` of stage C, `d000` ... `d239` of stage D, in `certs/ctl/`; the stage-B CTL shards are unrelated to the main-scan shards `b000` ... `b126` in `certs/`) + 2,498 RRBA shards (`a000` ... `a538` of stage A, `b000` ... `b538` of stage B, `c000` ... `c899` of stage C, `d000` ... `d899` of stage D, in `certs/rrba/`; unrelated to the CTL and main-scan shards of the same names) |
 | machines in `certs/legacy.txt` (proven with `TC.v` instead) | 0 |
-| holdouts neither proven non-halting here nor listed as halters: 12,662,080 holdouts - 233,138 `TC`/`CYCLER` - 434,581 bouncers of stages 1 and 2 - 472,266 CTL machines of stages A-D - 30,325 halters (`halters/`, proven to halt in `certs/halt/`) = 11,491,770 (the input of run C2) - 76,412 bouncers of stage 3 (run C2) = 11,415,358 - 770,762 RRBA machines of stage A (run only on C2 survivors, in 4,016 of the 9,000 chunks) = 10,644,596 - 21,214 `TC`/`CYCLER` and 21,151 halters of plan A = 10,602,231 - {{RRBA2_PROVEN}} RRBA machines of stages B-D (run only on what stage A, resp. C2 and stage C, left in the same chunks) | {{RRBA2_OPEN_HOLDOUTS}} |
+| holdouts neither proven non-halting here nor listed as halters: 12,662,080 holdouts - 233,138 `TC`/`CYCLER` - 434,581 bouncers of stages 1 and 2 - 472,266 CTL machines of stages A-D - 30,325 halters (`halters/`, proven to halt in `certs/halt/`) = 11,491,770 (the input of run C2) - 76,412 bouncers of stage 3 (run C2) = 11,415,358 - 770,762 RRBA machines of stage A (run only on C2 survivors, in 4,016 of the 9,000 chunks) = 10,644,596 - 21,214 `TC`/`CYCLER` and 21,151 halters of plan A = 10,602,231 - 1,507,369 RRBA machines of stages B-D (run only on what stage A, resp. C2 and stage C, left in the same chunks) | 9,094,862 |
 | halting holdouts listed in [halters/halters.tsv](halters/halters.tsv) (main scan) | 6,009 |
 | long halters (2^30 < steps <= 2^34) found among 1,746,757 sampled `UNKNOWN` machines ([halters/halters_ext.tsv](halters/halters_ext.tsv)) | 5,841 (estimated about 43,400 in the whole list, from the uniform part of the sample) |
 | halters found by simulating all 11,982,511 remaining holdouts for 10^10 steps ([halters/halters_sweep.tsv](halters/halters_sweep.tsv), every step count confirmed by a second, naive simulation) | 18,475 |
@@ -117,8 +117,8 @@ compiled (Coq 8.20.1, busycoq `d7ff927`) in the Coq check of the RRBA run, in fi
 lemma text that `scripts/gen_rrba.py` renders; the files of the repository layout (other packing) are verified by
 the `verify` workflow, and a sample of them was compiled with `scripts/build.sh` before the commit. The certificates
 of stages B-D are exactly the DECIDED machines whose lemma compiled in the Coq check of the run (Coq 8.20.1, busycoq
-`d7ff927`, `tools/rrba/run_shard.sh`, files of at most 10 lemmas, 1,800 s per coqc run); the {{RRBA2_FAILED}} lemmas
-that failed there ({{RRBA2_FAILED_BY_CONFIG}}) are not published, and their machines are counted as open.
+`d7ff927`, `tools/rrba/run_shard.sh`, files of at most 10 lemmas, 1,800 s per coqc run); the 11 lemmas
+that failed there (11 `RC4`) are not published, and their machines are counted as open.
 
 Plan A (shards `g000` ... `g021`, table `halters_gpulin34`): every one of the 4,244 bitpack proof files and the
 9,783 halt proof files of the repository layout was compiled with `scripts/build.sh` (Coq 8.20.1, busycoq `d7ff927`,
@@ -130,7 +130,7 @@ Halt certificates and proof files: added 2026-12-12. Every halting lemma was com
 300 s instead of the 5,850 files of the repository layout): 30,325 of 30,325 lemmas, no failure, every one
 closed under the global context.
 
-Last update: 2026-12-18 UTC
+Last update: 2026-12-18 12:32 UTC
 <!-- STATUS:END -->
 
 ## What is proven
@@ -268,15 +268,15 @@ the runner `rrba72`, about 50 to 480 times faster; on 55,749 machines it gave th
 `rrba72` finished within its CPU limit, see docs/method.md; source and reproducible build in `tools/rrba-rs/`). The runner is not trusted: every published lemma was compiled in Coq.
 
 - Stage B applied the rest of the cascade, `RA` -> `RB` -> `RC4` (`docs/rrba_stageB_configs.tsv`), to the
-  {{RRBA2_INPUT_B}} machines that stage A left undecided in its 4,016 chunks and decided {{RRBA2_DECIDED_B}}
-  ({{RRBA2_DECIDED_B_RA}} `RA`, {{RRBA2_DECIDED_B_RB}} `RB`, {{RRBA2_DECIDED_B_RC4}} `RC4`); {{RRBA2_PROVEN_B}} lemmas
+  4,323,723 machines that stage A left undecided in its 4,016 chunks and decided 235,465
+  (24,830 `RA`, 51,952 `RB`, 158,683 `RC4`); 235,464 lemmas
   compiled.
-- Stage C applied `RL` (`docs/rrba_stageC_configs.tsv`, the configuration of stage A) to {{RRBA2_CHUNKS_C}} further
-  chunks of run C2 whose C2 run had finished ({{RRBA2_C2_INPUT_C}} machines, minus the {{RRBA2_C2_DECIDED_C}} that C2
-  decided in them: {{RRBA2_INPUT_C}} machines) and decided {{RRBA2_DECIDED_C}}; {{RRBA2_PROVEN_C}} lemmas compiled.
-- Stage D applied the cascade `RA` -> `RB` -> `RC4` (`docs/rrba_stageD_configs.tsv`) to the {{RRBA2_INPUT_D}}
-  machines that stage C left undecided and decided {{RRBA2_DECIDED_D}} ({{RRBA2_DECIDED_D_RA}} `RA`,
-  {{RRBA2_DECIDED_D_RB}} `RB`, {{RRBA2_DECIDED_D_RC4}} `RC4`); {{RRBA2_PROVEN_D}} lemmas compiled.
+- Stage C applied `RL` (`docs/rrba_stageC_configs.tsv`, the configuration of stage A) to 4,984 further
+  chunks of run C2 whose C2 run had finished (6,363,338 machines, minus the 42,465 that C2
+  decided in them: 6,320,873 machines) and decided 975,701; 975,701 lemmas compiled.
+- Stage D applied the cascade `RA` -> `RB` -> `RC4` (`docs/rrba_stageD_configs.tsv`) to the 5,345,172
+  machines that stage C left undecided and decided 296,270 (30,649 `RA`,
+  66,005 `RB`, 199,616 `RC4`); 296,204 lemmas compiled.
 
 `RA` and `RB` use `rrba72_loop2_correct` with `min_b` (0, 16), `n_skip` 0, `k` 5 and 6 and `maxT` 1,000 and 3,000;
 `RC4` with `n_skip` 1, `k` 6 and `maxT` 10^4. `certs/rrba/stages.tsv` states the input rule and the runner of every
@@ -394,7 +394,7 @@ CTL files about 1.0 GB).
 
 ```sh
 git clone --recursive <this repository>    # or: git submodule update --init
-scripts/build.sh -j 4                      # everything (about {{RRBA2_ALL_EST_CORE_HOURS}} core-hours for {{RRBA2_ALL_LEMMAS}} lemmas, see below)
+scripts/build.sh -j 4                      # everything (about 9,400 core-hours for 3,567,218 lemmas, see below)
 scripts/build.sh --framework-only          # busycoq deps + framework only (< 1 minute)
 scripts/build.sh coq/proofs/b000/b000_B0001.v   # selected files
 scripts/build.sh _build/bouncers/s0000/s0000_X0001.v   # selected bouncer files (rendered first)
@@ -451,11 +451,11 @@ took 373 s on one core of the reference machine (0.85 times the estimate), at mo
 In the Coq check of the RRBA run (8,970 files of the run's packing, the same lemma lines) the lemmas took 485 core-hours
 of coqc wall time on the compute hosts (2.27 s per lemma under full load; median Qed time 2.0 s, at most 12.7 s).
 
-The RRBA files of stages B-D are estimated at {{RRBA2_EST_CORE_HOURS}} core-hours on the reference machine (stage B:
-{{RRBA2_EST_CORE_HOURS_B}}, stage C: {{RRBA2_EST_CORE_HOURS_C}}, stage D: {{RRBA2_EST_CORE_HOURS_D}}; the same estimate:
-0.5 s per `RA`, 10 s per `RB` and 12.6 s per `RC4` lemma; {{RRBA2_FILES}} files). In the Coq check of the run (files
-of at most 10 lemmas on rented hosts) their lemmas took {{RRBA2_COQ_CORE_HOURS}} core-hours of coqc wall time
-(median Qed time {{RRBA2_QED_MEDIAN_S}} s, {{RRBA2_QED_MEDIAN_RC4_S}} s for `RC4`, at most {{RRBA2_QED_MAX_S}} s).
+The RRBA files of stages B-D are estimated at 1,930 core-hours on the reference machine (stage B:
+709, stage C: 328, stage D: 893; the same estimate:
+0.5 s per `RA`, 10 s per `RB` and 12.6 s per `RC4` lemma; 56,472 files). In the Coq check of the run (files
+of at most 10 lemmas on rented hosts) their lemmas took 3,805 core-hours of coqc wall time
+(median Qed time 2.5 s, 22.9 s for `RC4`, at most 1787.9 s).
 
 The halt files are estimated at 226 core-hours on the reference machine (`scripts/gen_halt.py`: `0.4 s + steps / 2e8`
 per lemma, 1 s per file, files of about 120 s and at most 100 lemmas; halters_sweep 137, halters_ext 82, halters 7
@@ -571,9 +571,9 @@ core-hours (226 reference core-hours times the planner factor 2.0), planned as a
 the ledger records every verified file, so later runs compile only files whose key changed.
 
 Expected cost of the first full verification of the RRBA files of stages B-D on GitHub-hosted runners: about
-{{RRBA2_VERIFY_RUNNER_CORE_HOURS}} runner core-hours ({{RRBA2_EST_CORE_HOURS}} reference core-hours times the planner
-factor 2.0), i.e. about {{RRBA2_VERIFY_JOB_HOURS}} hours of 4-core jobs; a run plans at most 200 jobs of at most
-5 hours, so this needs {{RRBA2_VERIFY_RUNS}}, and with 10 jobs in parallel about {{RRBA2_VERIFY_WALL_HOURS}} hours of
+3,860 runner core-hours (1,930 reference core-hours times the planner
+factor 2.0), i.e. about 960 hours of 4-core jobs; a run plans at most 200 jobs of at most
+5 hours, so this needs one run, and with 10 jobs in parallel about 96 hours of
 wall time. The `ci` sample grows by one `RB`/`RC4` lemma (about 20 to 30 s on a runner).
 
 Expected cost of the first full verification of the bouncer files on GitHub-hosted runners: about 380 runner
