@@ -17,7 +17,8 @@ coq/proofs/<shard>/<shard>_T<nnnn>.v    only if certs/legacy.txt exists: lemmas 
 
 - `<shard>` is the batch label of the scan: `b000` ... `b126` for the 127 batches of the main scan (about
   100,000 holdouts each, shuffled), `r000`, `r001`, ... for the rerun of the machines whose tape exceeded the
-  main scan's width limit (`OUT`, see docs/method.md). There is one directory per shard, and the proof of a machine
+  main scan's width limit (`OUT`, see docs/method.md), and `g000` ... `g021` for the second gpulin pass (plan A,
+  2^34 steps over the run-C2 input; 1,000 machines per shard in input order, see docs/method.md 2g). There is one directory per shard, and the proof of a machine
   is in the directory of its certificate file `certs/<shard>.tsv`.
 - Within a shard the machines are sorted by estimated Qed time (then by machine string) and packed into files of
   about 45 s each on the reference machine (at most 300 lemmas per file; an expensive machine gets a file of its

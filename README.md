@@ -28,6 +28,14 @@ budgets by `scripts/make_certs.py`, the proof files are rendered from them by `s
 proof file was compiled and its log checked with `scripts/build.sh` before it was committed (and again by the
 `verify` workflow, see below).
 
+A second `gpulin` pass (plan A) ran the 11,491,770 machines of the run-C2 input once more with `MAXSTEPS =
+LINBUDGET = 2^34` (16 times the main scan) and `SPANMAX = 2^20`. Every claim was re-checked on CPUs (`TC`/`CYCLER`:
+`tools/certcheck.c` and `tools/linref3.c`; `HALT`: `tools/plainsim.c`, exact step). It found 39,145 `TC`/`CYCLER`
+machines, of which 17,690 were already proven here by another family (17,689 bouncers of run C2, 1 RRBA machine)
+and 241 are proven by stage 2 of the RRBA run (to be published with that stage); the other 21,214 (21,163 `TC`,
+51 `CYCLER`) are in the shards `g000` ... `g021` of `certs/` and `coq/proofs/`, with the same checker and
+certificate format. Its 21,151 halters (10^10 to 2^34 steps) are in `halters/halters_gpulin34.tsv`.
+
 Until December 2026 the proofs here were busycoq `TC.v` proofs (`decide_TC_spec`) exported from an earlier run on
 the compute hosts, which had proven 105,985 of these machines when it was stopped. They were replaced by the
 bitpack proofs of all machines; the old files remain in the git history up to commit `163e2d5`.
@@ -55,14 +63,16 @@ machine decided by stage A or stage B of the CTL run has a CTL proof here (both 
 machine decided by stage C or stage D of the CTL run has a CTL proof here (both stages **finished**); every machine
 decided by run C2 (stage 3 of the bouncer proofs) has a bouncer proof here (**finished**); every machine decided by
 stage A of the RRBA run (4,016 of the 9,000 input chunks) has an RRBA proof here (**partial**: the other chunks have
-not been run yet); every machine of the three halter tables in `halters/` has a halting proof here (`certs/halt/`;
-every halting lemma compiled before publication: **finished**).
+not been run yet); every `TC`/`CYCLER` machine and every halter of the second gpulin pass (plan A) that no other family covers has a
+proof here (**finished**); every machine of the four halter tables in `halters/` has a halting proof here
+(`certs/halt/`; every halting lemma compiled before publication: **finished**).
 
 | | count |
 |---|---|
 | holdouts scanned | 12,662,080 |
 | translated cyclers proven (`TC`) | 232,846 |
 | cyclers proven (`CYCLER`) | 292 |
+| translated cyclers and cyclers proven from the second gpulin pass (plan A, 2^34 steps over the run-C2 input; shards `g000` ... `g021`) | 21,214 (`TC` 21,163, `CYCLER` 51) |
 | bouncers proven (stage 1 of the bouncer run, `certs/bouncers/sNNNN.certs.gz`) | 351,200 |
 | bouncers proven (stage 2 of the bouncer run, `certs/bouncers/sNNNN_s2.certs.gz`) | 83,381 |
 | bouncers proven (stage 3 = run C2, `certs/bouncers/c2_NN.certs.gz`) | 76,412 |
@@ -71,19 +81,20 @@ every halting lemma compiled before publication: **finished**).
 | CTL machines proven (stage C of the CTL run, `certs/ctl/cNNN.certs.gz`) | 173,004 |
 | CTL machines proven (stage D of the CTL run, `certs/ctl/dNNN.certs.gz`) | 79,459 |
 | RRBA machines proven (stage A of the RRBA run, `certs/rrba/aNNN.certs.gz`) | 770,762 |
-| non-halting lemmas in total (bitpack, bouncer, CTL and RRBA) | 1,987,159 |
-| proof files (bitpack checker, `coq/proofs/`) | 11,098 |
+| non-halting lemmas in total (bitpack, bouncer, CTL and RRBA) | 2,008,373 |
+| proof files (bitpack checker, `coq/proofs/`) | 15,342 (main scan and rerun: 11,098, plan A: 4,244) |
 | proof files (bouncer checker, rendered from `certs/bouncers/`) | 35,191 (stage 1: 13,279, stage 2: 10,602, stage 3: 11,310) |
 | proof files (CTL checker, rendered from `certs/ctl/`) | 68,755 (stage A: 624, stage B: 35,220, stage C: 14,863, stage D: 18,048) |
 | proof files (RRBA, rendered from `certs/rrba/`) | 7,943 |
-| shards | 129 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun) + 1000 bouncer shards (`s0000` ... `s0999`) + 1,000 stage-2 bouncer shards (`s0000_s2` ... `s0999_s2`) + 90 stage-3 bouncer shards (`c2_00` ... `c2_89`) + 960 CTL shards (`a000` ... `a239` of stage A, `b000` ... `b239` of stage B, `c000` ... `c239` of stage C, `d000` ... `d239` of stage D, in `certs/ctl/`; the stage-B CTL shards are unrelated to the main-scan shards `b000` ... `b126` in `certs/`) + 484 RRBA shards (`a000` ... `a538` of stage A, in `certs/rrba/`) |
+| shards | 151 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun, `g000` ... `g021` of plan A) + 1000 bouncer shards (`s0000` ... `s0999`) + 1,000 stage-2 bouncer shards (`s0000_s2` ... `s0999_s2`) + 90 stage-3 bouncer shards (`c2_00` ... `c2_89`) + 960 CTL shards (`a000` ... `a239` of stage A, `b000` ... `b239` of stage B, `c000` ... `c239` of stage C, `d000` ... `d239` of stage D, in `certs/ctl/`; the stage-B CTL shards are unrelated to the main-scan shards `b000` ... `b126` in `certs/`) + 484 RRBA shards (`a000` ... `a538` of stage A, in `certs/rrba/`) |
 | machines in `certs/legacy.txt` (proven with `TC.v` instead) | 0 |
-| holdouts neither proven non-halting here nor listed as halters: 12,662,080 holdouts - 233,138 `TC`/`CYCLER` - 434,581 bouncers of stages 1 and 2 - 472,266 CTL machines of stages A-D - 30,325 halters (`halters/`, proven to halt in `certs/halt/`) = 11,491,770 (the input of run C2) - 76,412 bouncers of stage 3 (run C2) = 11,415,358 - 770,762 RRBA machines of stage A (run only on C2 survivors, in 4,016 of the 9,000 chunks) | 10,644,596 |
+| holdouts neither proven non-halting here nor listed as halters: 12,662,080 holdouts - 233,138 `TC`/`CYCLER` - 434,581 bouncers of stages 1 and 2 - 472,266 CTL machines of stages A-D - 30,325 halters (`halters/`, proven to halt in `certs/halt/`) = 11,491,770 (the input of run C2) - 76,412 bouncers of stage 3 (run C2) = 11,415,358 - 770,762 RRBA machines of stage A (run only on C2 survivors, in 4,016 of the 9,000 chunks) = 10,644,596 - 21,214 `TC`/`CYCLER` and 21,151 halters of plan A | 10,602,231 |
 | halting holdouts listed in [halters/halters.tsv](halters/halters.tsv) (main scan) | 6,009 |
 | long halters (2^30 < steps <= 2^34) found among 1,746,757 sampled `UNKNOWN` machines ([halters/halters_ext.tsv](halters/halters_ext.tsv)) | 5,841 (estimated about 43,400 in the whole list, from the uniform part of the sample) |
 | halters found by simulating all 11,982,511 remaining holdouts for 10^10 steps ([halters/halters_sweep.tsv](halters/halters_sweep.tsv), every step count confirmed by a second, naive simulation) | 18,475 |
-| halters proven to halt in Coq (`certs/halt/`, `bp_HALT_spec` of `coq/framework/BPHalt.v`, no axiom): all machines of the three halter tables | 30,325 (full compile: 30,325 of 30,325 lemmas checked) |
-| proof files (halting checker, rendered from `certs/halt/`) | 5,850 (halters: 202, halters_ext: 2,008, halters_sweep: 3,640) |
+| halters (10^10 < steps <= 2^34) found by the second gpulin pass over the 11,491,770 machines of the run-C2 input ([halters/halters_gpulin34.tsv](halters/halters_gpulin34.tsv), every step count confirmed by `tools/plainsim.c` and `tools/hcanon.c`) | 21,151 |
+| halters proven to halt in Coq (`certs/halt/`, `bp_HALT_spec` of `coq/framework/BPHalt.v`, no axiom): all machines of the four halter tables | 51,476 (full compile: 51,476 of 51,476 lemmas checked) |
+| proof files (halting checker, rendered from `certs/halt/`) | 15,633 (halters: 202, halters_ext: 2,008, halters_sweep: 3,640, halters_gpulin34: 9,783) |
 
 Every bitpack and stage-1 bouncer proof file was compiled with Coq 8.20.1 and busycoq `d7ff927` by `scripts/build.sh`
 before the commit (source check, `coqc`, `scripts/check_log.py`): no failure, only the allowed axioms (none for the
@@ -100,12 +111,17 @@ compiled (Coq 8.20.1, busycoq `d7ff927`) in the Coq check of the RRBA run, in fi
 lemma text that `scripts/gen_rrba.py` renders; the files of the repository layout (other packing) are verified by
 the `verify` workflow, and a sample of them was compiled with `scripts/build.sh` before the commit.
 
+Plan A (shards `g000` ... `g021`, table `halters_gpulin34`): every one of the 4,244 bitpack proof files and the
+9,783 halt proof files of the repository layout was compiled with `scripts/build.sh` (Coq 8.20.1, busycoq `d7ff927`,
+`--no-source-check`; the source check was run separately) before the commit: 21,214 non-halting and 21,151 halting
+lemmas, no failure, only the allowed axioms (none for the halt files).
+
 Halt certificates and proof files: added 2026-12-12. Every halting lemma was compiled before publication (Coq
 8.20.1, busycoq `d7ff927`, the lemma text that `scripts/gen_halt.py` renders, packed into 2,921 files of about
 300 s instead of the 5,850 files of the repository layout): 30,325 of 30,325 lemmas, no failure, every one
 closed under the global context.
 
-Last update: 2026-12-17 UTC
+Last update: 2026-12-18 UTC
 <!-- STATUS:END -->
 
 ## What is proven
@@ -240,8 +256,8 @@ one of them was compiled in the run. Stage-A shards are `a000` ... `a538` in `ce
 
 ### Halting machines
 
-For every machine `M` of the halter tables in `halters/` (`halters.tsv`, `halters_ext.tsv`, `halters_sweep.tsv`;
-30,325 machines), `certs/halt/<table>.tsv` has a row `tm steps rounds` and the halt proof file rendered by
+For every machine `M` of the halter tables in `halters/` (`halters.tsv`, `halters_ext.tsv`, `halters_sweep.tsv`,
+`halters_gpulin34.tsv`; 51,476 machines), `certs/halt/<table>.tsv` has a row `tm steps rounds` and the halt proof file rendered by
 `scripts/gen_halt.py` contains the **positive** claim
 
 ```coq
@@ -317,11 +333,12 @@ certs/rrba/      <shard>.certs.gz, one RRBA certificate per proven machine (shar
                  10*NNN ... 10*NNN+9 of stage A of the RRBA run); files.tsv, the manifest of the RRBA proof files
                  (rendered into _build/rrba/<shard>/<shard>_R<nnnn>.v, not committed); chunks/<stage>.tsv, the input
                  and decided/proven counts of every run chunk; the cascade of a stage is docs/rrba_stage<STAGE>_configs.tsv
-certs/halt/      halters.tsv, halters_ext.tsv, halters_sweep.tsv: one row (tm steps rounds) per machine of the halter
+certs/halt/      halters.tsv, halters_ext.tsv, halters_sweep.tsv, halters_gpulin34.tsv: one row (tm steps rounds) per machine of the halter
                  table of the same name; files.tsv, the manifest of the halt proof files (rendered into
                  _build/halt/<table>/<table>_H<nnnn>.v, not committed)
 halters/         halting holdouts: halters.tsv (main scan), halters_ext.tsv (2^34-step search on sampled machines),
-                 halters_sweep.tsv (10^10-step simulation of all remaining holdouts), see halters/README.md
+                 halters_sweep.tsv (10^10-step simulation of all remaining holdouts), halters_gpulin34.tsv (the
+                 2^34-step gpulin pass over the run-C2 input), see halters/README.md
 tools/           the decider, independent checkers and the generators that produced this repository;
                  tools/bouncers/: the bouncer decider bouncer7, its prefilter bpf and the scripts of the bouncer run
                  tools/rrba/: the RRBA runner rrba72 (Coq extraction of RRBA72.v) and the scripts of the RRBA run
@@ -347,7 +364,7 @@ CTL files about 1.0 GB).
 
 ```sh
 git clone --recursive <this repository>    # or: git submodule update --init
-scripts/build.sh -j 4                      # everything (about 6,700 core-hours for 2,017,484 lemmas, see below)
+scripts/build.sh -j 4                      # everything (about 7,500 core-hours for 2,059,849 lemmas, see below)
 scripts/build.sh --framework-only          # busycoq deps + framework only (< 1 minute)
 scripts/build.sh coq/proofs/b000/b000_B0001.v   # selected files
 scripts/build.sh _build/bouncers/s0000/s0000_X0001.v   # selected bouncer files (rendered first)
@@ -368,6 +385,9 @@ The whole repository (11,098 files) is estimated at 148 core-hours on that machi
 GitHub-hosted runners). The full local check before the commit took 205 core-hours on two hosts with 38 parallel
 coqc processes (1.30 and 1.59 times the estimate per file under full load), 5.6 hours of wall time.
 With busycoq's `decide_TC` the same lemmas took about 33 times longer.
+The 4,244 files of plan A (`g000` ... `g021`) are estimated at 426 core-hours on the reference machine (their
+translated cyclers have much longer periods and budgets); the check before the commit took 1,265 core-hours of coqc
+wall time on four rented 64-vCPU hosts with one coqc per vCPU (median 944 s, at most 4,732 s per file).
 
 The bouncer files are estimated at 211 core-hours on the reference machine (`scripts/gen_bouncers.py`:
 `0.06 s + n0 * 1.25e-7 s + n1 * 2.8e-7 s` per lemma, 1 s per file, files of about 60 s; a sample of 12 files took
@@ -405,7 +425,9 @@ The halt files are estimated at 226 core-hours on the reference machine (`script
 per lemma, 1 s per file, files of about 120 s and at most 100 lemmas; halters_sweep 137, halters_ext 82, halters 7
 core-hours); a proof file needs about 0.45 to 0.6 GB of RAM. All 30,325 lemmas were compiled locally
 before publication (2,921 files of about 300 s, another packing): 392 core-hours of coqc wall time, at most 2.34 GB of
-RAM per coqc process, no failure.
+RAM per coqc process, no failure. The 9,783 files of `halters_gpulin34` are estimated at 408 core-hours more; all of
+them were compiled in the repository layout before the commit (1,136 core-hours of coqc wall time on the same four
+rented hosts, median 383 s, at most 2,032 s per file, no failure).
 
 The stage-2 files (`<slice>_s2/`) are estimated at 940 core-hours on the reference machine with the same
 formula; their certificates are much longer (about 20 times the checking time per lemma), so they are packed into

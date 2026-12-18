@@ -145,8 +145,8 @@ repository) reproduced the exact step count of the halter tables for all 20 mach
 
 Speed: on the reference machine (one core, Coq 8.20.1) a lemma takes about `0.4 s + steps / 2e8` at `Qed` (measured:
 1.7e8 to 7.5e8 machine steps per second, depending on how often the head crosses a chunk boundary); a proof file needs
-about 0.45 to 0.6 GB of RAM. All 30,325 halters of `halters/` together are estimated at 226 core-hours
-(`scripts/gen_halt.py`).
+about 0.45 to 0.6 GB of RAM. The 30,325 halters of the first three tables of `halters/` are estimated at 226
+core-hours, the 21,151 of `halters_gpulin34.tsv` (10^10 to 2^34 steps) at 408 more (`scripts/gen_halt.py`).
 
 ## The bouncer checker (`BouncersVM.v`, `BouncersVM72.v`, `BouncersVMT72.v`, `BouncersT72I.v`)
 

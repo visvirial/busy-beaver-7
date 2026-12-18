@@ -4,12 +4,13 @@ Machines of the BB(7) holdout list that halt: `halters.tsv`, 6,009 machines: eve
 main scan (all 127 batches, at most 2^30 steps) plus 20 halters from a random sample of the list simulated before
 the scan (table generated on 2026-12-02).
 
-**Coq proofs.** Every machine of the three tables (`halters.tsv`, `halters_ext.tsv`, `halters_sweep.tsv`; 30,325
-machines) has a Coq proof that it halts: a lemma `halts (TM_from_str "<tm>") c0` proven with `bp_HALT_spec` of
+**Coq proofs.** Every machine of the four tables (`halters.tsv`, `halters_ext.tsv`, `halters_sweep.tsv`,
+`halters_gpulin34.tsv`; 51,476 machines) has a Coq proof that it halts: a lemma `halts (TM_from_str "<tm>") c0` proven with `bp_HALT_spec` of
 `coq/framework/BPHalt.v` (no axiom at all), from the certificates in `certs/halt/` (see the top-level README and
-certs/README.md). Full compile of all halting lemmas before publication: **finished** (30,325 of 30,325 lemmas checked, no
-failure, in 2,921 files of another packing; the 5,850 files of the repository layout are compiled by the
-`verify` workflow).
+certs/README.md). Full compile of all halting lemmas before publication: **finished** (30,325 of 30,325 lemmas of the
+first three tables checked, no failure, in 2,921 files of another packing, the 5,850 files of their repository layout
+are compiled by the `verify` workflow; the 21,151 lemmas of `halters_gpulin34.tsv` in the 9,783 files of the
+repository layout, no failure).
 The Coq claim is only that the machine halts; the step count and the other columns below come from the simulators,
 and `scripts/check_sources.py` checks that `certs/halt/` lists exactly the machines of these tables with the same
 step counts.
@@ -106,6 +107,23 @@ holdout list that is neither proven non-halting here (bitpack and bouncer proofs
 
 The columns `sigma`, `span`, `halt_tr` and `usedkey` of the other tables are not given: they need one more full
 simulation of every machine (`tools/hcanon.c MAXSTEPS < tms` prints them).
+
+## Second gpulin pass to 2^34 steps: `halters_gpulin34.tsv`
+
+`halters_gpulin34.tsv` lists 21,151 more halting holdouts, found by running the decider `gpulin` (the same program as
+for `halters.tsv`) with `MAXSTEPS = LINBUDGET = 2^34` (`SPANMAX = 2^20`) over **every** machine of the run-C2 input
+(11,491,770 machines: the holdouts left after the main scan, the bouncer stages 1 and 2, the CTL stages A-D and the
+first three halter tables; see docs/method.md 2g). Table generated on 2026-12-17.
+
+- Check: every `HALT` claim was simulated again with `tools/plainsim.c` (a plain step-by-step simulator with a byte
+  tape, no code shared with `gpulin`), which halts at exactly the claimed step for all 21,151; `tools/hcanon.c` (a
+  third simulator, run until every state has been entered) confirms that every machine is in the canonical form.
+  A machine is listed only if all of this holds and it is in no other table and has no non-halting certificate.
+- They halt at 10,000,196,543 to 17,179,789,881 steps (all above 10^10, the limit of `halters_sweep.tsv`, which
+  covered every machine of this input; at most 2^34 = 17,179,869,184). By step range (1e10, 1.2e10], (1.2e10,
+  1.4e10], (1.4e10, 1.6e10], (1.6e10, 2^34]: 5,388, 5,817, 6,488, 3,458.
+- Same columns as `halters_sweep.tsv` (below), except that `steps` is the step count of the `plainsim` re-run and
+  `claimed_steps` that of `gpulin`; `step_check` is `ok` for every row.
 
 ## Format of `halters.tsv` (tab-separated, header line)
 

@@ -266,8 +266,8 @@ proven by the bitpack or bouncer checker nor listed as halters) from the blank t
 
 ## 2e. Halting proofs (Coq)
 
-Every machine of the three halter tables (`halters/halters.tsv`, `halters_ext.tsv`, `halters_sweep.tsv`) is also
-proven to halt in Coq.
+Every machine of the four halter tables (`halters/halters.tsv`, `halters_ext.tsv`, `halters_sweep.tsv`,
+`halters_gpulin34.tsv`) is also proven to halt in Coq.
 
 - **Coq**: `bp_HALT_spec tm p : bp_HALT tm p = true -> halts tm c0` (`coq/framework/BPHalt.v`). `bp_HALT` runs the
   chunked macro-step simulator of `BP.v` (tables of (state, entry side, 10-cell chunk) -> exit, built once per
@@ -284,6 +284,28 @@ proven to halt in Coq.
   (a too small `p`, a translated cycler) fail at `Qed`. Full compile of all 30,325 lemmas before
   publication: 30,325 checked, no failure, every one closed under the global context (2,921 files of about
   300 s, 392 core-hours of coqc wall time; the checker was `BPHalt.v` up to comments and the module name).
+  The 21,151 lemmas of `halters_gpulin34.tsv` (2g) were compiled in the 9,783 files of the repository layout with
+  `scripts/build.sh` before their commit: no failure.
+
+## 2g. Second gpulin pass (plan A)
+
+`gpulin` (unchanged, md5 as in `tools/README.md`) ran once more over the 11,491,770 machines of the run-C2 input, with
+`MAXSTEPS = LINBUDGET = 2^34`, `SPANMAX = 2^20`, `K = 4096` (one pass, on rented RTX 4090 GPUs, 2026-12-11 to
+2026-12-13).
+
+- **CPU re-check of every claim** (before anything else used it): every `TC`/`CYCLER` row was re-simulated by
+  `tools/certcheck.c` (`OK` for all 39,145) and recomputed by `tools/linref3.c`, which gave the same row; every
+  `HALT` row was re-run by `tools/plainsim.c` (a plain step-by-step simulator, byte tape of 2^28 cells, no code shared
+  with `gpulin`), which halts at exactly the claimed step for all 21,151.
+- **Families**: machines already proven here by another family were left out (17,689 bouncers of run C2 and one RRBA
+  machine of stage A, all `TC`), and so were 241 `TC` machines that stage 2 of the RRBA run proves (they will be
+  published with that stage). The other 21,214 `TC`/`CYCLER` machines get certificates exactly as in 2a (`tcplan`
+  budget, `scripts/make_certs.py --add`, shards `g000` ... `g021` of 1,000 machines in input order; `tcplan` confirmed
+  every row, `T_min` for all 21,163 `TC`). Their proof files are rendered by `scripts/gen_bitpack.py` and checked like
+  all bitpack files.
+- **Halters**: all 21,151 halt after more than 10^10 steps (the sweep of 2d covered every machine of this input up to
+  10^10 steps; one below would contradict it) and at most 2^34. `tools/hcanon.c` (a third simulator) confirms the
+  canonical form. They are listed in `halters/halters_gpulin34.tsv` and proven in Coq as in 2e.
 
 ## 2f. Coverage of the holdout list
 
@@ -299,7 +321,10 @@ The families are disjoint (`scripts/check_sources.py`), and each later run took 
  -     76,412  bouncers of stage 3 (run C2, 2b)
  = 11,415,358  left after run C2
  -    770,762  RRBA machines of stage A (2c'; run on the C2 survivors of 4,016 of the 9,000 chunks)
- = 10,644,596  holdouts neither proven non-halting here nor listed as halters
+ = 10,644,596
+ -     21,214  TC / CYCLER of the second gpulin pass (2g)
+ -     21,151  halters of the second gpulin pass (2g; proven to halt in 2e)
+ = 10,602,231  holdouts neither proven non-halting here nor listed as halters
 ```
 
 ## 3. Verification chain

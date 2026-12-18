@@ -12,6 +12,7 @@ the scripts of the bouncer run are in [bouncers/](bouncers/README.md); the Coq c
 | `linref3.c` | CPU reference of the same detector; output identical to `gpulin` bit for bit (regression) | `gcc -O2 -o linref3 linref3.c`; `linref3 MAXSTEPS LINBUDGET SPANMAX K KC [LINEND] < tms` |
 | `certcheck.c` | independent checker of `(t0, p, d)` certificates by plain simulation (no shared code) | `gcc -O2 -o certcheck certcheck.c`; stdin `tm t0 p d`, prints `OK`/`BAD` + summary |
 | `hsim.c` | independent plain simulator for halting claims | `gcc -O2 -o hsim hsim.c`; `hsim MAXSTEPS < tms` prints `tm HALT steps` or `tm RUN maxsteps` |
+| `plainsim.c` | plain step-by-step simulator (byte tape of 2^28 cells, no code shared with the others); re-checked every `HALT` row of the second gpulin pass (`halters/halters_gpulin34.tsv`) | `gcc -O2 -o plainsim plainsim.c`; `plainsim TM MAXSTEPS` prints `tm status steps halt_at ones` |
 | `hcanon.c` | third, independent simulator for the halters table: exact step count, sigma, span and the canonical (tree-normal) form | `gcc -O2 -o hcanon hcanon.c`; `hcanon MAXSTEPS [EARLY] < tms`, columns in the header comment |
 | `haltsim.c` | exact halting simulator of the 10^10-step sweep (`halters/halters_sweep.tsv`): macro mode (window tables and memoised crossings, the engine of `tools/bouncers/bpf.c` without the record logic, unbounded tape) and `--naive` (plain byte tape, one transition per iteration) used to re-check every `HALT` row | `gcc -O3 -march=x86-64-v2 -o haltsim haltsim.c -lpthread` (the sweep used a static build); `haltsim [--limit N] [--naive] [--threads N] [--max-tape-mb M] [INPUT\|-] [OUTPUT]`, columns in the header comment |
 | `tcplan.c` | chooses the smallest Coq budget `T` for `TC.v` by emulating `TC_state` / `check_TC` exactly | `gcc -O2 -o tcplan tcplan.c`; stdin `TM t0 p d L R`, stdout `TM t0 p d span T_m1 T_min n p status sim_s` |
@@ -24,7 +25,8 @@ Output columns of `gpulin` / `linref3` (tab-separated):
 `steps` is the detection step (for `HALT`: the number of steps including the halting transition).
 
 Parameters of the BB(7) run: `MAXSTEPS = LINBUDGET = 2^30`, `K = 4096`, `SPANMAX = 2^19` for the main scan,
-then the `OUT` rows again at `SPANMAX = 2^20` (see docs/method.md).
+then the `OUT` rows again at `SPANMAX = 2^20` (see docs/method.md). Second pass (plan A) over the run-C2 input:
+`MAXSTEPS = LINBUDGET = 2^34`, `K = 4096`, `SPANMAX = 2^20`.
 
 Notes
 - `gen_coq.py` always creates `OUTDIR/long/`, possibly empty.

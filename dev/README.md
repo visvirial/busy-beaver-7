@@ -54,6 +54,10 @@ m3opt2/               optimisation round 2 of bouncer7 (cycalgo, cycshift, cycst
 ext2/                 M2-ext2: the uniform-sample 2^34-step halting search (driver, remote scripts, post-processing)
 haltsweep/            the 10^10-step halting sweep of all remaining holdouts: fill_sweep_docs.py (fills the numbers of
                       the documentation from the summary of scripts/make_halters_sweep.py)
+planA/                the second gpulin pass (plan A, 2^34 steps over the run-C2 input): make_g_rows.py (gpulin rows ->
+                      g shards, tcplan input and halt rows, with the exclusion of already published machines),
+                      halt_table.py (halters/halters_gpulin34.tsv), tc_route.sh (tcplan, make_certs.py --add,
+                      gen_bitpack.py, build.sh)
 ops/                  operations: Akash and Vast helper scripts, watchers, job renicing, result sync, the
                       bouncer-file verification run (bouncer-verify/), the S4 prefetch and verification (s4prefetch/,
                       s4verify/), the job kit deployed on local host C (m3host_c/), SERVICES.md

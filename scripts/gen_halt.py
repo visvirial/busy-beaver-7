@@ -58,7 +58,7 @@ EST_LEMMA = 0.4                        # table construction and elaboration per 
 EST_RATE = 2e8                         # machine steps per second at Qed
 KLOOP = 1024                           # macro steps per round (BPHalt.v: HKLOOP)
 
-TABLES = ('halters', 'halters_ext', 'halters_sweep')
+TABLES = ('halters', 'halters_ext', 'halters_sweep', 'halters_gpulin34')
 TMRE = re.compile(r'^(?:[01][LR][A-G]|---){2}(?:_(?:[01][LR][A-G]|---){2}){6}$')
 NUMRE = re.compile(r'^[1-9]\d{0,17}$')
 DIRNAME = os.path.join('certs', 'halt')

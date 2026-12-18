@@ -1,7 +1,9 @@
 # Certificates
 
 Built by `scripts/make_certs.py` from the gpulin result rows (`TC` and `CYCLER`) of every shard of the final scan
-and the `tools/tcplan.c` budgets: one row per machine, all 233,138 `TC`/`CYCLER` machines of the scan. The proof
+and the `tools/tcplan.c` budgets: one row per machine, all 233,138 `TC`/`CYCLER` machines of the scan (shards
+`b000` ... `b126`, `r000`, `r001`), plus the 21,214 `TC`/`CYCLER` machines of the second gpulin pass (plan A, 2^34
+steps over the run-C2 input; shards `g000` ... `g021`, added with `make_certs.py --add`, see docs/method.md 2g). The proof
 files in `coq/proofs/` are rendered from these rows by `scripts/gen_bitpack.py`, which also writes the `file` and
 `lemma` columns. Rows are sorted by file and lemma. (Until December 2026 a row was added only after the machine's
 `TC.v` lemma had been accepted on the compute hosts; see the git history up to commit `163e2d5`.)
@@ -186,7 +188,8 @@ C2 run had finished and without the machines C2 decided, no RRBA machine has a s
 input of each chunk (count and sha256 in `chunks/a.tsv`) equals the chunk of the C2 list minus its stage-3 machines
 (checked against the committed stage-3 certificates before publication; `scripts/check_sources.py` checks the
 disjointness). Together: 11,491,770 machines in the C2 list - 76,412 of stage 3 = 11,415,358, - 770,762
-RRBA machines of stage A = 10,644,596 holdouts that are neither proven non-halting here nor listed as halters.
+RRBA machines of stage A = 10,644,596; minus the 21,214 `TC`/`CYCLER` machines and 21,151 halters of the second
+gpulin pass = 10,602,231 holdouts that are neither proven non-halting here nor listed as halters.
 
 `certs/rrba/<shard>.certs.gz` (gzip-compressed text, sorted by machine) hold one line per machine proven by busycoq's
 RRBA deciders (`RRBA.v`, by ccz181078; 7-state instance `coq/framework/RRBA72.v`). The RRBA run applies the cascade
@@ -233,8 +236,8 @@ documentation: the proofs do not depend on it.
 ## Halt certificates (`certs/halt/`)
 
 `certs/halt/<table>.tsv` (plain text, tab-separated, header `tm steps rounds`, sorted by machine) holds one row for
-every machine of `halters/<table>.tsv`, for the three tables `halters` (6,009 rows), `halters_ext` (5,841) and
-`halters_sweep` (18,475): 30,325 machines.
+every machine of `halters/<table>.tsv`, for the four tables `halters` (6,009 rows), `halters_ext` (5,841),
+`halters_sweep` (18,475) and `halters_gpulin34` (21,151): 51,476 machines.
 
 | column | meaning |
 |---|---|
