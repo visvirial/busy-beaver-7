@@ -46,8 +46,8 @@ the children that still have two `---` were enumerated once more, after which no
 **not** in the 12,662,080-machine holdout list, so they do not change the holdout counts below. The stage-A CTL
 cascade decided 59,453 of the 79,016 children, and each of them is proven non-halting here (CTL stage E, shards
 `e000` ... `e019` of `certs/ctl/`). 7 translated cyclers among them (t0 about 1.43 * 10^10) are proven by the bitpack
-checker (shard `k000` of `certs/` and `coq/proofs/`). The other 100 translated cyclers found among the children by the
-block simulator enter their period only after more than 2^34 steps and have no proof here.
+checker (shard `k000` of `certs/` and `coq/proofs/`). The block simulator reports 100 more translated cyclers among the
+children; `tools/linref3.c` does not detect a period for them within 2^34 steps, and they have no proof here.
 
 Until December 2026 the proofs here were busycoq `TC.v` proofs (`decide_TC_spec`) exported from an earlier run on
 the compute hosts, which had proven 105,985 of these machines when it was stopped. They were replaced by the
@@ -82,8 +82,8 @@ machines whose lemma failed are left out and stay open; **finished** on all 9,00
 halter of the second gpulin pass (plan A) that no other family covers has a proof here (**finished**); every machine
 of the four halter tables in `halters/` has a halting proof here (`certs/halt/`; every halting lemma compiled before
 publication: **finished**); every machine decided by stage E of the CTL run (the children of halters, outside the
-holdout list) has a CTL proof here, and so do the 7 translated cyclers among those children that enter their period
-within 2^34 steps (shard `k000`; **finished**).
+holdout list) has a CTL proof here, and the 7 translated cyclers among those children that `tools/linref3.c` detects
+within 2^34 steps have a bitpack proof (shard `k000`; **finished**).
 
 | | count |
 |---|---|

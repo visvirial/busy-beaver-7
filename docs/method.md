@@ -384,8 +384,9 @@ and `maxS` tenfold). They are CTL stage E (`certs/ctl/eNNN`, provenance `e.tsv.g
 The block simulator also classified 107 children as translated cyclers. `tools/linref3.c` (`MAXSTEPS = LINBUDGET =
 2^34`, `SPANMAX = 2^20`, `K = 4096`) finds 7 of them (all children of one `halters_gpulin34` halter, t0 about
 1.43 * 10^10); `tools/certcheck.c` confirms all 7 and `tools/tcplan.c` gives `T_min` for each. They are the bitpack
-shard `k000` (`make_certs.py --add`). The other 100 enter their period only after more than 2^34 steps (detection
-between 1.4 * 10^10 and 2.7 * 10^13 steps in the block simulator) and are not proven here.
+shard `k000` (`make_certs.py --add`). For the other 100 it reports `UNKNOWN`: no period is detected within 2^34 steps,
+which does not say when the period starts. The block simulator detects them between 3.7 * 10^10 and 2.7 * 10^13 steps
+(median 6.4 * 10^11). They are not proven here.
 
 ## 2f. Coverage of the holdout list
 
