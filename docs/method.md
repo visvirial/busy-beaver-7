@@ -277,9 +277,11 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
 
   Coq check: `run_shard.sh` (Coq stages only, `rbatch.py`, files of at most 10 lemmas, 1,800 s per coqc run, a
   failing file split down to single lemmas) on rented hosts, Coq 8.20.1, busycoq `d7ff927`, the library compiled on
-  each host. 1,507,369 lemmas compiled (235,464 / 975,701 / 296,204), every
-  log accepted by `rbatch.py check` (one `Qed` per lemma, axioms within the allowlist); 11 failed
-  (11 `RC4`) and are left out: their machines are counted as open. 56 DECIDED
+  each host. 1,507,369 lemmas compiled there (235,464 / 975,701 / 296,204), every
+  log accepted by `rbatch.py check` (one `Qed` per lemma, axioms within the allowlist); 11 more
+  (`RC4`, 1 of stage B and 10 of stage D) hit the 1,800 s limit. They compiled on 2026-12-23 with one lemma per file and a
+  longer limit (253 to 1,095 s of Qed time, 8 coqc in parallel) and passed the same check, so 1,507,380 are proven
+  (235,465 / 975,701 / 296,214). 56 DECIDED
   machines that already had a plan-A `TC`/`CYCLER` certificate (2g) get no RRBA certificate. Coq time:
   3,805 core-hours of coqc wall time, median Qed time 2.5 s
   (22.9 s for `RC4`), at most 1787.9 s. A publication script built `certs/rrba/`
@@ -406,8 +408,8 @@ The families are disjoint (`scripts/check_sources.py`), and each later run took 
  -     21,214  TC / CYCLER of the second gpulin pass (2g)
  -     21,151  halters of the second gpulin pass (2g; proven to halt in 2e)
  = 10,602,231
- -  1,507,369  RRBA machines of stages B-D (2c'; on what stage A, resp. C2 and stage C, left in their chunks)
- =  9,094,862  holdouts neither proven non-halting here nor listed as halters
+ -  1,507,380  RRBA machines of stages B-D (2c'; on what stage A, resp. C2 and stage C, left in their chunks)
+ =  9,094,851  holdouts neither proven non-halting here nor listed as halters
 ```
 
 ## 3. Verification chain

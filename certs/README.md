@@ -193,26 +193,26 @@ input of each chunk (count and sha256 in `chunks/a.tsv`) equals the chunk of the
 (checked against the committed stage-3 certificates before publication; `scripts/check_sources.py` checks the
 disjointness).
 
-Stages B, C and D of the RRBA run are committed as well (1,507,369 machines in 2,014 shards,
+Stages B, C and D of the RRBA run are committed as well (1,507,380 machines in 2,014 shards,
 13.6 MB). They were decided by `rrba-rs`, a Rust port of `RRBA72.decide_loop2` used as a drop-in
 replacement of `rrba72` (see docs/method.md), and only machines whose lemma then compiled in the Coq check of the run
 got a certificate:
 
 | stage | shards | input | cascade (`docs/rrba_stage<STAGE>_configs.tsv`) | DECIDED | proven (certificates) |
 |---|---|---|---|---|---|
-| B | `b000` ... `b538` | the 4,323,723 machines of the 4,016 stage-A chunks that stage A did not decide | `RA` -> `RB` -> `RC4` | 235,465 | 235,464 |
+| B | `b000` ... `b538` | the 4,323,723 machines of the 4,016 stage-A chunks that stage A did not decide | `RA` -> `RB` -> `RC4` | 235,465 | 235,465 |
 | C | `c000` ... `c899` | 4,984 further C2 chunks (c0000 ... c8999) whose C2 run had finished, each minus the machines C2 decided in it: 6,320,873 machines | `RL` | 975,701 | 975,701 |
-| D | `d000` ... `d899` | the 5,345,172 machines of the stage-C chunks that stage C did not decide | `RA` -> `RB` -> `RC4` | 296,270 | 296,204 |
+| D | `d000` ... `d899` | the 5,345,172 machines of the stage-C chunks that stage C did not decide | `RA` -> `RB` -> `RC4` | 296,270 | 296,214 |
 
-The 11 DECIDED machines whose lemma failed in the Coq check (11 `RC4`) have no
-certificate and are counted as open below. 56 DECIDED machines of stages B-D already had a
+11 of these lemmas (1 of stage B, 10 of stage D, all `RC4`) hit the 1,800 s limit per file of the run's Coq check and were
+compiled later, one per file with a longer limit (see docs/method.md 2c'). 56 DECIDED machines of stages B-D already had a
 `TC`/`CYCLER` certificate of the second gpulin pass (plan A, `certs/gNNN.tsv`, published first) and get no RRBA
 certificate. Every chunk of stages B, C and D was run only once, its input was checked
 against the run outputs of the stage it comes from (stage A, run C2, stage C) before publication, and no machine of
 stages B-D has a stage-A, stage-3 (or any other C2-decided), TC/CYCLER, bouncer or CTL certificate or a halters row.
 Together: 11,491,770 machines in the C2 list - 76,412 of stage 3 = 11,415,358, - 770,762 RRBA machines of stage A =
 10,644,596; minus the 21,214 `TC`/`CYCLER` machines and 21,151 halters of the second gpulin pass = 10,602,231,
-- 1,507,369 RRBA machines of stages B-D = 9,094,862 holdouts that are neither proven non-halting
+- 1,507,380 RRBA machines of stages B-D = 9,094,851 holdouts that are neither proven non-halting
 here nor listed as halters.
 
 `certs/rrba/<shard>.certs.gz` (gzip-compressed text, sorted by machine) hold one line per machine proven by busycoq's

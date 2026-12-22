@@ -60,7 +60,7 @@ Qed time and then by TM; files are filled in this order and closed when the esti
 the file has MAX_PER_FILE lemmas. Files are <shard>/<shard>_R<nnnn>.v. The estimate (reference machine: one core,
 Coq 8.20.1, the same unit as scripts/gen_ctl.py) is EST_FILE per file plus, per lemma, EST_KNOWN[parameters] for
 the parameter sets of the cascade (measured Qed times of the postc2 sample and the 200-machine test run) and
-EST_T * maxT for any other parameter set.
+EST_T * maxT for any other parameter set; EST_TM overrides it for 11 machines with a much longer measured time.
 """
 import argparse, gzip, hashlib, os, re, sys
 
@@ -81,6 +81,21 @@ EST_KNOWN = {('8', '16', '1', '1', '0', '1000'): 1.2,       # RL
              ('0', '16', '0', '0', '5', '1000'): 0.5,       # RA
              ('0', '16', '0', '0', '6', '3000'): 10.0,      # RB
              ('0', '16', '1', '0', '6', '10000'): 12.6}     # RC4
+# measured Qed seconds of the 11 RC4 lemmas of stages B and D that need more than the 1,800 s per file of the first
+# Coq check (proven later, one lemma per file, 8 coqc in parallel); the CI time limit follows this estimate
+EST_TM = {
+    '1RB---_1LC1LG_1RE0LD_0LC0LA_0RE0RF_1LB1RF_1RF0LB': 842.3,
+    '1RB0LG_0RC0RA_0LD1LG_1LE1RG_1RD0RF_---1LC_1LA0RE': 301.2,
+    '1RB0RA_1RC1RE_1LD1RF_1RB0LE_1RA1LF_0RC0RG_---0LC': 316.9,
+    '1RB0RC_1LA1RE_---1LD_0LB1LE_1LF0RA_1RG0LE_0RD0RF': 300.0,
+    '1RB1LB_1LA1LC_1RD0LC_0RE0RE_0RF1RB_1RF0LG_---1LA': 252.5,
+    '1RB1LF_0RC0RE_1RD0RA_1LE1LA_1RA1LD_1RG0LA_---1RF': 365.5,
+    '1RB1RA_0LC1RF_1LG1LD_1LE1RD_0RA0RF_1LC1RE_---1LB': 889.7,
+    '1RB1RA_0LC1RF_1LG1LD_1LE1RE_0RA0RF_1LC1RE_---1LB': 1094.7,
+    '1RB1RF_0RC0LA_1LD0RB_0LD0LE_1RA1LE_1RG0RA_1LE---': 262.5,
+    '1RB1RF_1RC1RE_1LD0RB_0RC0LD_1LF---_1RA0LG_1LF0LB': 518.6,
+    '1RB1RG_1RC0LE_1RD0LE_1LC0RA_0LF1LC_1RG0RF_1RA---': 430.8,
+}
 EST_T = 1.3e-3                         # other parameter sets: seconds per unit of maxT
 
 SHARDRE = re.compile(r'^[a-z]\d{3,4}$')
@@ -121,6 +136,8 @@ def shard_of_chunk(st, chunk):
 
 def est(c):
     """estimated Qed seconds of certificate c = (tm, cfg, minb0, minb1, n_skip, loop1, k, maxT)"""
+    if c[0] in EST_TM:
+        return EST_TM[c[0]]
     e = EST_KNOWN.get(tuple(c[2:8]))
     return e if e is not None else EST_T * int(c[7])
 
