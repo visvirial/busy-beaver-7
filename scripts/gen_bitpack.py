@@ -35,12 +35,13 @@ import argparse, collections, glob, os, re, sys
 
 TARGET_S = 45.0
 # per shard family (first letter of the shard name): b = main scan, r = OUT rerun, g = the 2^34 gpulin pass over the
-# remaining holdouts ("plan A", 2026-12); its lemmas take about 30-400 s each, so its files are packed to 300 s
-TARGET_BY_FAMILY = {'b': TARGET_S, 'r': TARGET_S, 'g': 300.0}
+# remaining holdouts ("plan A", 2026-12); its lemmas take about 30-400 s each, so its files are packed to 300 s;
+# k = translated cyclers among the children of halters with more than one undefined transition (2026-12), packed like g
+TARGET_BY_FAMILY = {'b': TARGET_S, 'r': TARGET_S, 'g': 300.0, 'k': 300.0}
 MAX_PER_FILE = 300
 FILE_S = 0.7
 TMRE = re.compile(r'^(?:[01][LR][A-G]|---){2}(?:_(?:[01][LR][A-G]|---){2}){6}$')
-SHARDRE = re.compile(r'^[bgr]\d{3}$')
+SHARDRE = re.compile(r'^[bgkr]\d{3}$')
 HEADER = 'tm\tkind\tt0\tp\td\tL\tR\tT\tn0\tfile\tlemma\n'
 
 HDR = """(* BB(7) holdouts: non-halting by the bitpack checker (coq/framework/BPTC.v: bp_TC2_spec, bp_CY2_spec).

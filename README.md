@@ -36,6 +36,19 @@ and 241 are proven by stage 2 of the RRBA run (to be published with that stage);
 51 `CYCLER`) are in the shards `g000` ... `g021` of `certs/` and `coq/proofs/`, with the same checker and
 certificate format. Its 21,151 halters (10^10 to 2^34 steps) are in `halters/halters_gpulin34.tsv`.
 
+**Children of halters.** In tree normal form, a holdout that halts by reaching an undefined transition `---` stands
+for all machines that fill that transition, and a halter with more than one `---` has children that can halt later
+or run forever. Two such sets of halters were enumerated in December 2026: the 167 halters of
+`halters/halters_gpulin34.tsv` that have two or three `---`, and the 2,155 of the 223,072 halters found by an
+accelerated (block) simulator beyond 10^10 steps (published outside this repository, not proven here) that have more
+than one. Their children (28 per halter: the halting transition filled with every write, move and state; halters among
+the children that still have two `---` were enumerated once more, after which no halter had more than one) are
+**not** in the 12,662,080-machine holdout list, so they do not change the holdout counts below. The stage-A CTL
+cascade decided 59,453 of the 79,016 children, and each of them is proven non-halting here (CTL stage E, shards
+`e000` ... `e019` of `certs/ctl/`). 7 translated cyclers among them (t0 about 1.43 * 10^10) are proven by the bitpack
+checker (shard `k000` of `certs/` and `coq/proofs/`). The other 100 translated cyclers found among the children by the
+block simulator enter their period only after more than 2^34 steps and have no proof here.
+
 Until December 2026 the proofs here were busycoq `TC.v` proofs (`decide_TC_spec`) exported from an earlier run on
 the compute hosts, which had proven 105,985 of these machines when it was stopped. They were replaced by the
 bitpack proofs of all machines; the old files remain in the git history up to commit `163e2d5`.
@@ -68,7 +81,9 @@ the leftovers) whose lemma compiled in the Coq check of the run has an RRBA proo
 machines whose lemma failed are left out and stay open; **finished** on all 9,000 chunks); every `TC`/`CYCLER` machine and every
 halter of the second gpulin pass (plan A) that no other family covers has a proof here (**finished**); every machine
 of the four halter tables in `halters/` has a halting proof here (`certs/halt/`; every halting lemma compiled before
-publication: **finished**).
+publication: **finished**); every machine decided by stage E of the CTL run (the children of halters, outside the
+holdout list) has a CTL proof here, and so do the 7 translated cyclers among those children that enter their period
+within 2^34 steps (shard `k000`; **finished**).
 
 | | count |
 |---|---|
@@ -83,16 +98,18 @@ publication: **finished**).
 | CTL machines proven (stage B of the CTL run, `certs/ctl/bNNN.certs.gz`) | 175,381 |
 | CTL machines proven (stage C of the CTL run, `certs/ctl/cNNN.certs.gz`) | 173,004 |
 | CTL machines proven (stage D of the CTL run, `certs/ctl/dNNN.certs.gz`) | 79,459 |
+| CTL machines proven (stage E of the CTL run: children of halters with more than one `---`, not in the holdout list; `certs/ctl/eNNN.certs.gz`) | 59,453 |
+| translated cyclers proven among the children of halters (not in the holdout list; shard `k000`) | 7 |
 | RRBA machines proven (stage A of the RRBA run, `certs/rrba/aNNN.certs.gz`) | 770,762 |
 | RRBA machines proven (stage B: cascade `RA` -> `RB` -> `RC4` on the stage-A leftovers, `certs/rrba/bNNN.certs.gz`) | 235,464 |
 | RRBA machines proven (stage C: `RL` on 4,984 further input chunks, `certs/rrba/cNNN.certs.gz`) | 975,701 |
 | RRBA machines proven (stage D: cascade `RA` -> `RB` -> `RC4` on the stage-C leftovers, `certs/rrba/dNNN.certs.gz`) | 296,204 |
-| non-halting lemmas in total (bitpack, bouncer, CTL and RRBA) | 3,515,742 |
-| proof files (bitpack checker, `coq/proofs/`) | 15,342 (main scan and rerun: 11,098, plan A: 4,244) |
+| non-halting lemmas in total (bitpack, bouncer, CTL and RRBA) | 3,575,202 (holdouts: 3,515,742; children of halters: 59,460) |
+| proof files (bitpack checker, `coq/proofs/`) | 15,345 (main scan and rerun: 11,098, plan A: 4,244, children of halters: 3) |
 | proof files (bouncer checker, rendered from `certs/bouncers/`) | 35,191 (stage 1: 13,279, stage 2: 10,602, stage 3: 11,310) |
-| proof files (CTL checker, rendered from `certs/ctl/`) | 68,755 (stage A: 624, stage B: 35,220, stage C: 14,863, stage D: 18,048) |
+| proof files (CTL checker, rendered from `certs/ctl/`) | 69,378 (stage A: 624, stage B: 35,220, stage C: 14,863, stage D: 18,048, stage E: 623) |
 | proof files (RRBA, rendered from `certs/rrba/`) | 64,415 (stage A: 7,943, stage B: 20,496, stage C: 10,096, stage D: 25,880) |
-| shards | 151 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun, `g000` ... `g021` of plan A) + 1000 bouncer shards (`s0000` ... `s0999`) + 1,000 stage-2 bouncer shards (`s0000_s2` ... `s0999_s2`) + 90 stage-3 bouncer shards (`c2_00` ... `c2_89`) + 960 CTL shards (`a000` ... `a239` of stage A, `b000` ... `b239` of stage B, `c000` ... `c239` of stage C, `d000` ... `d239` of stage D, in `certs/ctl/`; the stage-B CTL shards are unrelated to the main-scan shards `b000` ... `b126` in `certs/`) + 2,498 RRBA shards (`a000` ... `a538` of stage A, `b000` ... `b538` of stage B, `c000` ... `c899` of stage C, `d000` ... `d899` of stage D, in `certs/rrba/`; unrelated to the CTL and main-scan shards of the same names) |
+| shards | 152 (`b000` ... `b126` of the main scan, `r000`, `r001` of the `OUT` rerun, `g000` ... `g021` of plan A, `k000` of the children of halters) + 1000 bouncer shards (`s0000` ... `s0999`) + 1,000 stage-2 bouncer shards (`s0000_s2` ... `s0999_s2`) + 90 stage-3 bouncer shards (`c2_00` ... `c2_89`) + 980 CTL shards (`a000` ... `a239` of stage A, `b000` ... `b239` of stage B, `c000` ... `c239` of stage C, `d000` ... `d239` of stage D, `e000` ... `e019` of stage E, in `certs/ctl/`; the stage-B CTL shards are unrelated to the main-scan shards `b000` ... `b126` in `certs/`) + 2,498 RRBA shards (`a000` ... `a538` of stage A, `b000` ... `b538` of stage B, `c000` ... `c899` of stage C, `d000` ... `d899` of stage D, in `certs/rrba/`; unrelated to the CTL and main-scan shards of the same names) |
 | machines in `certs/legacy.txt` (proven with `TC.v` instead) | 0 |
 | holdouts neither proven non-halting here nor listed as halters: 12,662,080 holdouts - 233,138 `TC`/`CYCLER` - 434,581 bouncers of stages 1 and 2 - 472,266 CTL machines of stages A-D - 30,325 halters (`halters/`, proven to halt in `certs/halt/`) = 11,491,770 (the input of run C2) - 76,412 bouncers of stage 3 (run C2) = 11,415,358 - 770,762 RRBA machines of stage A (run only on C2 survivors, in 4,016 of the 9,000 chunks) = 10,644,596 - 21,214 `TC`/`CYCLER` and 21,151 halters of plan A = 10,602,231 - 1,507,369 RRBA machines of stages B-D (run only on what stage A, resp. C2 and stage C, left in the same chunks) | 9,094,862 |
 | halting holdouts listed in [halters/halters.tsv](halters/halters.tsv) (main scan) | 6,009 |
@@ -130,7 +147,7 @@ Halt certificates and proof files: added 2026-12-12. Every halting lemma was com
 300 s instead of the 5,850 files of the repository layout): 30,325 of 30,325 lemmas, no failure, every one
 closed under the global context.
 
-Last update: 2026-12-18 12:32 UTC
+Last update: 2026-12-22 05:52 UTC
 <!-- STATUS:END -->
 
 ## What is proven
@@ -242,6 +259,16 @@ Stage D applied 8 further `RS_mod`/`RNGS_mod` configurations (`maxT` 10^6, `docs
 11,571,229 machines left after stage C and decided 79,459 more (0.69%); every lemma was compiled: 76,635 with the
 printed certificate, 2,812 after raising `maxT` and `maxS` tenfold and 12 after raising them 100-fold. Stage-D
 shards are `d000` ... `d239`.
+
+Stage E applied the 19 configurations of stage A (`docs/ctl_stageE_configs.txt`, identical to
+`docs/ctl_stageA_configs.txt`) to the children of halters with more than one undefined transition (see Status;
+these machines are not in the holdout list): 79,016 children in two enumerations of two generations each, run in
+chunks of 200 (first generation) or 50 machines (second generation). It decided 59,453 of them (55,927 children of the
+accelerated-simulator halters, 3,526 children of halters of `halters/halters_gpulin34.tsv`); every lemma was
+compiled: 58,981 with the printed certificate and 472 after raising `maxT` and `maxS` tenfold. Stage-E shards are
+`e000` ... `e019`; the chunk numbers of `certs/ctl/provenance/e.tsv.gz` are `c0000` ... `c0120` and `c0130` ...
+`c0157` (first and second generation of the 223,072 accelerated halters), `c0160` ... `c0183` and `c0190` ... `c0196`
+(first and second generation of the 167 `halters_gpulin34` halters).
 
 ### RRBA machines
 

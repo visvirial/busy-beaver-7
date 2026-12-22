@@ -3,7 +3,9 @@
 Built by `scripts/make_certs.py` from the gpulin result rows (`TC` and `CYCLER`) of every shard of the final scan
 and the `tools/tcplan.c` budgets: one row per machine, all 233,138 `TC`/`CYCLER` machines of the scan (shards
 `b000` ... `b126`, `r000`, `r001`), plus the 21,214 `TC`/`CYCLER` machines of the second gpulin pass (plan A, 2^34
-steps over the run-C2 input; shards `g000` ... `g021`, added with `make_certs.py --add`, see docs/method.md 2g). The proof
+steps over the run-C2 input; shards `g000` ... `g021`, added with `make_certs.py --add`, see docs/method.md 2g), plus the 7
+translated cyclers among the children of halters (not holdouts; shard `k000`, `--add` with `tools/linref3.c` rows at
+2^34 steps, see docs/method.md 2h). The proof
 files in `coq/proofs/` are rendered from these rows by `scripts/gen_bitpack.py`, which also writes the `file` and
 `lemma` columns. Rows are sorted by file and lemma. (Until December 2026 a row was added only after the machine's
 `TC.v` lemma had been accepted on the compute hosts; see the git history up to commit `163e2d5`.)
@@ -126,7 +128,9 @@ chunks `c(10*NNN)` ... `c(10*NNN+9)` (chunks of 5,000 machines of the stage-A in
 44,422 machines); shard `bNNN` likewise for stage B (chunks of the stage-B input list, which is the stage-A input
 minus the stage-A decided machines; 240 shards, 175,381 machines) shard `cNNN` for stage C (the stage-B input
 minus the stage-B decided machines and the halters of `halters/halters_sweep.tsv`; 240 shards, 173,004 machines)
-and shard `dNNN` for stage D (the stage-C input minus the stage-C decided machines; 240 shards, 79,459 machines).
+and shard `dNNN` for stage D (the stage-C input minus the stage-C decided machines; 240 shards, 79,459 machines);
+shard `eNNN` for stage E (the children of halters with more than one `---`, which are not in the holdout list, in
+chunks of 200 or 50 machines; 20 shards, 59,453 machines, see docs/method.md 2h).
 These `bNNN` names are unrelated to the main-scan shards of `certs/`. Format (space-separated):
 
 ```
@@ -165,7 +169,7 @@ tab-separated, sorted by machine) records where each certificate of that stage c
 | column | meaning |
 |---|---|
 | `tm` | the machine (one row per certificate of the stage, no other rows) |
-| `chunk` | the input chunk `cNNNN` (5,000 machines of the stage input list) the machine was decided in; the shard is `<stage><NNNN // 10>` |
+| `chunk` | the input chunk `cNNNN` (5,000 machines of the stage input list; stage E: 200 or 50 children, numbered as in docs/method.md 2h) the machine was decided in; the shard is `<stage><NNNN // 10>` |
 | `config` | the deciding configuration: 1-based line number in `docs/ctl_stage<STAGE>_configs.txt` (the stage's cascade, in order) of ccz181078's C++ decider, see docs/method.md |
 | `coq_pass` | `1`: the term printed by `main.cpp to_coq` for that configuration compiled as is; `2`: it needed `maxT` and `maxS` raised 10 times (the stored term is the raised one); `3`: raised 100 times (stages C and D); `r`: the stored term is not the one printed for the deciding configuration but another certificate whose lemma compiled (stage C only: 118 machines, 117 of configuration 8 and 1 of configuration 6, whose printed term failed at every limit, with `NG_n`/`bs_n` found by a corrected C++ search, see docs/method.md; 4 machines whose lemma was compiled from the term of another configuration of the cascade in a test sample of the Coq check); `config` is still the deciding configuration |
 

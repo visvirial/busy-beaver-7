@@ -32,7 +32,7 @@ status OK or NF (HALT aborts). Output rows of a shard are in input order; gen_bi
 import argparse, glob, os, re, sys
 
 TMRE = re.compile(r'^(?:[01][LR][A-G]|---){2}(?:_(?:[01][LR][A-G]|---){2}){6}$')
-SHARDRE = re.compile(r'^[bgr]\d{3}$')
+SHARDRE = re.compile(r'^[bgkr]\d{3}$')
 HEADER = 'tm\tkind\tt0\tp\td\tL\tR\tT\tn0\tfile\tlemma\n'
 
 

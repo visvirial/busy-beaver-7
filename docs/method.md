@@ -360,6 +360,33 @@ Every machine of the four halter tables (`halters/halters.tsv`, `halters_ext.tsv
   10^10 steps; one below would contradict it) and at most 2^34. `tools/hcanon.c` (a third simulator) confirms the
   canonical form. They are listed in `halters/halters_gpulin34.tsv` and proven in Coq as in 2e.
 
+## 2h. Children of halters (outside the holdout list)
+
+A halter that stops at an undefined transition `---` stands, in tree normal form, for all machines that fill it.
+With one `---` the only child is the halting machine itself (`---` -> `1RZ`); with two or more, filling the halting
+transition (2 writes x 2 moves x 7 states = 28 children, all states being used) leaves machines that can still halt at
+another `---` or run forever. They are not in the 12,662,080-machine holdout list. Two sets of parents were
+enumerated (2026-12-21):
+
+- the 2,155 of the 223,072 halters found beyond 10^10 steps by an accelerated block simulator (not proven to halt
+  here; list published outside the repository) that have more than one `---`: 60,340 children, plus 13,664
+  grandchildren of the 488 children halters that still had two `---`;
+- the 167 halters of `halters/halters_gpulin34.tsv` with two or three `---` (their halting transition and step count
+  agree with that table): 4,676 children, plus 336 grandchildren of 12 children halters with two `---`.
+
+After the second generation no halter has more than one `---`, so the enumeration is complete. Each generation was
+run through the 19 configurations of CTL stage A (`docs/ctl_stageE_configs.txt`) in chunks of 200 (first generation)
+or 50 machines (second generation), numbered `c0000` ... `c0120`, `c0130` ... `c0157`, `c0160` ... `c0183` and
+`c0190` ... `c0196` in this order; 59,453 children were decided and every lemma compiled (472 after raising `maxT`
+and `maxS` tenfold). They are CTL stage E (`certs/ctl/eNNN`, provenance `e.tsv.gz`), built with
+`scripts/make_ctl_certs.py --stage e --input <all children>`.
+
+The block simulator also classified 107 children as translated cyclers. `tools/linref3.c` (`MAXSTEPS = LINBUDGET =
+2^34`, `SPANMAX = 2^20`, `K = 4096`) finds 7 of them (all children of one `halters_gpulin34` halter, t0 about
+1.43 * 10^10); `tools/certcheck.c` confirms all 7 and `tools/tcplan.c` gives `T_min` for each. They are the bitpack
+shard `k000` (`make_certs.py --add`). The other 100 enter their period only after more than 2^34 steps (detection
+between 1.4 * 10^10 and 2.7 * 10^13 steps in the block simulator) and are not proven here.
+
 ## 2f. Coverage of the holdout list
 
 The families are disjoint (`scripts/check_sources.py`), and each later run took as input what the earlier ones left:
