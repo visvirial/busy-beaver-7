@@ -370,8 +370,8 @@ transition (2 writes x 2 moves x 7 states = 28 children, all states being used) 
 another `---` or run forever. They are not in the 12,662,080-machine holdout list. Two sets of parents were
 enumerated (2026-12-21):
 
-- the 2,155 of the 223,072 halters found beyond 10^10 steps by an accelerated block simulator (not proven to halt
-  here; list published outside the repository) that have more than one `---`: 60,340 children, plus 13,664
+- the 2,155 of the 223,072 halters found beyond 10^10 steps by an accelerated block simulator (`tools/blocksim/`; not
+  proven to halt here; list published outside the repository) that have more than one `---`: 60,340 children, plus 13,664
   grandchildren of the 488 children halters that still had two `---`;
 - the 167 halters of `halters/halters_gpulin34.tsv` with two or three `---` (their halting transition and step count
   agree with that table): 4,676 children, plus 336 grandchildren of 12 children halters with two `---`.

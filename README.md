@@ -40,8 +40,8 @@ certificate format. Its 21,151 halters (10^10 to 2^34 steps) are in `halters/hal
 for all machines that fill that transition, and a halter with more than one `---` has children that can halt later
 or run forever. Two such sets of halters were enumerated in December 2026: the 167 halters of
 `halters/halters_gpulin34.tsv` that have two or three `---`, and the 2,155 of the 223,072 halters found by an
-accelerated (block) simulator beyond 10^10 steps (published outside this repository, not proven here) that have more
-than one. Their children (28 per halter: the halting transition filled with every write, move and state; halters among
+accelerated (block) simulator beyond 10^10 steps ([tools/blocksim/](tools/blocksim/README.md); the list is published
+outside this repository and not proven here) that have more than one. Their children (28 per halter: the halting transition filled with every write, move and state; halters among
 the children that still have two `---` were enumerated once more, after which no halter had more than one) are
 **not** in the 12,662,080-machine holdout list, so they do not change the holdout counts below. The stage-A CTL
 cascade decided 59,453 of the 79,016 children, and each of them is proven non-halting here (CTL stage E, shards
@@ -399,6 +399,7 @@ halters/         halting holdouts: halters.tsv (main scan), halters_ext.tsv (2^3
 tools/           the decider, independent checkers and the generators that produced this repository;
                  tools/bouncers/: the bouncer decider bouncer7, its prefilter bpf and the scripts of the bouncer run
                  tools/rrba/: the RRBA runner rrba72 (Coq extraction of RRBA72.v) and the scripts of the RRBA run
+                 tools/blocksim/: the accelerated block simulator (halting search beyond 10^10 steps, not proofs)
 scripts/         make_certs.py (builds certs/ from the gpulin rows and the tcplan budgets), gen_bitpack.py (renders
                  coq/proofs/ from certs/), make_bouncer_certs.py (builds certs/bouncers/ from the bouncer run),
                  gen_bouncers.py (renders the bouncer proof files, manifest, locate), build.sh (compile + axiom

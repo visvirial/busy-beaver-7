@@ -12,6 +12,7 @@
 #     longer one), and, once certs/bouncers/ has stage-3 (run C2) files, one stage-3 certificate
 #   - the bouncer decider tools (tools/bouncers/: bpf, certsim, bouncer7 with the pinned nightly Rust) built and run on
 #     a few machines of both stages of the bouncer run, against the rows and certificates of the run
+#   - the accelerated block simulator (tools/blocksim/) built and run on machines with known answers
 # The RRBA runner (tools/rrba/) is built and tested by rrba-tools.yml, only when it or the RRBA files change.
 # The full, incremental verification of every proof file is verify.yml.
 name: ci
@@ -108,3 +109,8 @@ jobs:
 
       - name: Regression test against the bouncer run (both stages)
         run: tools/bouncers/test/run_test.sh
+
+      - name: Block simulator (tools/blocksim/), build and regression test
+        run: |
+          g++ -O2 -o "$RUNNER_TEMP/blocksim" tools/blocksim/blocksim.cpp
+          tools/blocksim/test/run_test.sh "$RUNNER_TEMP/blocksim"
