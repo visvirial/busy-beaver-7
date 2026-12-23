@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # check_assumptions.sh [ROOT]: after `scripts/build.sh --framework-only`, print the assumptions of the bouncer
-# checkers' and the halting checker's main theorems and require "Closed under the global context" for each (no axiom
+# checkers', the halting checker's and the accelerated checkers' main theorems and require "Closed under the global context" for each (no axiom
 # is allowed for them; the proof files' own Print Assumptions are checked by scripts/check_log.py).
 #   verify_bouncer_t72i_correct  (BouncersT72I.v)
 #   verify_bouncer_pf72i_correct (BouncersPF.v, chunked n0 prefix) and its parts prefix0_spec (ChunkRun.v),
 #   verify_bouncer_pf_correct, verify_bouncer_pf72_correct
 #   bp_HALT_spec                 (BPHalt.v, halting proofs: bp_HALT tm p = true -> halts tm c0)
+#   accel_spec, bounce_spec      (BlockSim72.v, BlockBouncer72.v: the accelerated checkers)
 # Then the same for the RRBA theorems of coq/framework/RRBA72.v, whose assumptions must all be in the CTL/RRBA
 # allowlist of scripts/check_log.py (CTL_ALLOWED: the primitive integers and arrays and their specification axioms;
 # busycoq's RRBA.v keeps its hash tables in primitive arrays), exactly one assumptions block per theorem:
@@ -14,13 +15,14 @@ set -euo pipefail
 ROOT=$(cd "${1:-$(dirname "$0")/../..}" && pwd)
 COQC=${COQC:-coqc}
 LIB=$ROOT/_build/lib
-for f in BouncersPF BPHalt RRBA72; do
+for f in BouncersPF BPHalt RRBA72 BlockSim72 BlockBouncer72; do
   [ -f "$LIB/$f.vo" ] || { echo "check_assumptions: $LIB/$f.vo missing (run scripts/build.sh --framework-only)"; exit 2; }
 done
 THMS=(BouncersT72I.verify_bouncer_t72i_correct ChunkRun.prefix0_spec BouncersPF.verify_bouncer_pf_correct
-      BouncersPF.verify_bouncer_pf72_correct BouncersPF.verify_bouncer_pf72i_correct BPHalt.bp_HALT_spec)
+      BouncersPF.verify_bouncer_pf72_correct BouncersPF.verify_bouncer_pf72i_correct BPHalt.bp_HALT_spec
+      BlockSim72.accel_spec BlockBouncer72.bounce_spec)
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
-{ echo 'From BusyCoq Require BouncersT72I ChunkRun BouncersPF BPHalt.'
+{ echo 'From BusyCoq Require BouncersT72I ChunkRun BouncersPF BPHalt BlockSim72 BlockBouncer72.'
   for t in "${THMS[@]}"; do echo "Print Assumptions $t."; done; } > "$D/assumptions.v"
 (cd "$D" && "$COQC" -q -noglob -Q "$LIB" BusyCoq assumptions.v) > "$D/out.txt" 2>&1 || { cat "$D/out.txt"; exit 1; }
 n=$(grep -c '^Closed under the global context$' "$D/out.txt" || true)

@@ -3,7 +3,8 @@
 `blocksim.cpp` searches for halters far beyond the 10^10 steps of the plain sweep. It produced the 223,072 halters
 (1.28 \* 10^10 to 3.43 \* 10^14 steps) and the 1,244 translated cyclers that the holdout counts outside this repository
 subtract. **Its results are simulation results, not proofs**: nothing it reports is counted as proven here, and the Coq
-claim does not depend on it.
+claim does not depend on it. `HALT`, `TC` and `CYC` rows can be turned into Coq proofs with
+[tools/accelcoq/](../accelcoq/README.md).
 
 ## Build and run
 

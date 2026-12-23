@@ -1,6 +1,6 @@
 # 7-state framework, the bitpack checker and the bouncer checker
 
-This directory has three parts:
+This directory has these parts (the CTL and RRBA deciders have their own sections below):
 
 1. `BB72.v`, `Individual72.v`, `TC72.v`: the 7-state instance of busycoq (statement of the claims, busycoq's
    translated-cycler decider `TC.v`);
@@ -9,7 +9,9 @@ This directory has three parts:
    simulator, without primitive integers (the halt proof files rendered from `certs/halt/`);
 3. `BouncersVM.v`, `BouncersVM72.v`, `BouncersVMT72.v`, `BouncersT72I.v`: the **bouncer checker** that the bouncer
    proof files use (rendered from `certs/bouncers/`), and `ChunkRun.v`, `BouncersPF.v`: the same checker with a
-   faster, chunked n0 prefix (for certificates that carry its parameters).
+   faster, chunked n0 prefix (for certificates that carry its parameters);
+4. `BlockSim72.v`, `BlockBouncer72.v`: **accelerated checkers** on a run-length encoded tape. No proof file uses them
+   yet.
 
 ## 7-state instance of busycoq
 
@@ -355,3 +357,29 @@ allowlist, `PrimInt63.*`, the `PArray` primitives and their specification axioms
 arrays like `CTL.v`; `scripts/check_log.py` checks RRBA files against `CTL_ALLOWED`, and CI checks the two theorems
 themselves with `scripts/ci/check_assumptions.sh`). No classical or extensionality
 axiom, no `inj_pair2`.
+
+## Accelerated checkers (`BlockSim72.v`, `BlockBouncer72.v`)
+
+```coq
+accel_spec  : forall tm p K N b, accel tm p K N = Some b -> if b then halts tm c0 else ~ halts tm c0.
+bounce_spec : forall tm p K N0 ma mb T fl N1 N2, bounce tm p K N0 ma mb T fl N1 N2 = true -> ~ halts tm c0.
+```
+
+Both are closed under the global context (no axiom, no primitive integers; checked by `scripts/ci/check_assumptions.sh`).
+Every argument except `tm` is a hint: a wrong one can only make the checker fail. `tools/accelcoq/` makes the hints and
+the proof files.
+
+`BlockSim72.v` keeps the tape as a list of runs (block of `p` cells, multiplicity). The head enters a window made of the
+block it carries and the next block; the window is simulated cell by cell (at most `K` steps) and the outcome is memoized.
+A window that leaves the state, the direction and the carried block unchanged crosses the whole run in one operation, so
+`N` operations can cover any number of steps. `Some true`: the machine halts. `Some false`: the head cycles inside a
+window, or it repeats itself while running into blank tape.
+
+`BlockBouncer72.v` adds repeaters to the tape: `Rep s` stands for one or more copies of the word `s`, itself a list of
+runs. The run starts from the blank tape for `N0` operations; then the repeaters are marked at the places given by `ma`
+(ahead of the head) and `mb` (behind it), pairs (cells to skip, cells of the repeater). From there the simulation is
+symbolic: a repeater is crossed in one operation if crossing one copy restores the state, the carried block and the `T`
+blocks behind the head. After `N1` operations the configuration is recorded, and after `N2` more every tape described by
+the new configuration must be one described by the recorded one. The set of recorded tapes is then never left, so the
+machine does not halt. Blocks may be shorter at the borders of repeaters, and the comparison is made cell by cell, so `p`
+does not have to divide the lengths of the repeaters.

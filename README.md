@@ -373,7 +373,9 @@ coq/framework/   BB72.v, Individual72.v, TC72.v: 7-state instantiation of busyco
                  CTL.v (busycoq 4075252, unchanged), CTL72.v: busycoq's CTL deciders for 7 states;
                  CTLIter72.v: the same FAR deciders with a memory-bounded fuel iterator
                  RRBA72.v: busycoq's RRBA deciders (RRBA.v, unmodified submodule file) for 7 states, with
-                 Individual72 statements
+                 Individual72 statements;
+                 BlockSim72.v, BlockBouncer72.v: accelerated checkers on a run-length encoded tape (halting, cycling,
+                 translated cycling, bouncing; no proof file uses them yet)
                  (see coq/framework/README.md)
 coq/proofs/      <shard>/<shard>_B<nnnn>.v, proof files rendered from certs/ (see coq/proofs/README.md)
 certs/           <shard>.tsv, one row per proven machine: gpulin certificate + Coq budget (see certs/README.md)
@@ -510,7 +512,7 @@ core-hours in total.
 1. checks that `busycoq/` is at the pinned commit `d7ff927b8c5d89e46ddaf947b25c2d404c56eccb`
    (override with `ALLOW_UNPINNED=1`, not acceptable for the claims);
 2. copies the dependency closure of `TC.v`, `Individual.v`, `Bouncers.v` and `DHTM.v` from `busycoq/verify/` together
-   with the seventeen files of `coq/framework/` (including the vendored `CTL.v`, which must not be in that closure) into `_build/lib/` and compiles it under the logical prefix `BusyCoq` (it first
+   with the nineteen files of `coq/framework/` (including the vendored `CTL.v`, which must not be in that closure) into `_build/lib/` and compiles it under the logical prefix `BusyCoq` (it first
    regenerates `Chunk.v` with `tools/gen_chunk.py` and requires byte equality);
 3. runs `scripts/check_sources.py`: `coq/proofs/` must be byte-identical to `scripts/gen_bitpack.py`'s rendering
    of `certs/` (no missing, extra or edited file), and, re-derived from the files themselves, the machines in
@@ -550,7 +552,8 @@ busycoq at the pinned submodule commit.
 - **ci** ([.github/workflows/ci.yml](.github/workflows/ci.yml)), on every push and pull request, a few minutes:
   `scripts/check_sources.py`, a scan of the tracked files for absolute home paths, private host names and private
   IP addresses (`scripts/ci/check_private.sh`), the busycoq dependency + framework build (`BB72`, `Individual72`,
-  `TC72`, `Chunk`, `BP`, `BPTC`, `BouncersVM`, `BouncersVM72`, `BouncersVMT72`, `BouncersT72I`), and a sample of 3
+  `TC72`, `Chunk`, `BP`, `BPTC`, `BouncersVM`, `BouncersVM72`, `BouncersVMT72`, `BouncersT72I`, `BlockSim72`,
+  `BlockBouncer72`, ...), the test of the accelerated checkers (`tools/accelcoq/test/run_test.sh`), and a sample of 3
   bitpack lemmas and 2 bouncer lemmas drawn pseudo-randomly from the repository (seeded by the commit SHA,
   `scripts/ci/sample.py`, rendered from `certs/` and `certs/bouncers/`; also CTL, RRBA and halt lemmas from
   `certs/ctl/`, `certs/rrba/` and `certs/halt/`: two short RRBA lemmas and one `RB`/`RC4` lemma of 10 to 13 s, two
