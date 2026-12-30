@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """make_rrba_certs.py: build certs/rrba/ from the output directories of tools/rrba/run_shard.sh (maintainers only).
 
-usage: scripts/make_rrba_certs.py --stage a [--root R] [--input LIST] [--replace] RUNDIR [RUNDIR ...]
+usage: scripts/make_rrba_certs.py --stage a [--root R] [--input LIST] [--maxt TABLE] [--replace] RUNDIR [RUNDIR ...]
 
 RUNDIR       the output directory of one run_shard.sh job, named after its input chunk (<letters><digits>, e.g.
              c0123, 4 or 5 digits); the job must be finished (dec.done, coq.done, check.done). Used: configs.tsv (the
@@ -10,10 +10,12 @@ RUNDIR       the output directory of one run_shard.sh job, named after its input
              passed tools/rrba/rbatch.py check).
 --stage      the stage letter: shards <stage><NNN>, NNN = chunk number // 10
 --input      the input list of the stage (one TM per line): every machine of every chunk must be in it
+--maxt       write fast certificates (coq/framework/RRBAFast72.v): TABLE has one row `tm<TAB>maxT` for at least every
+             machine of decided.tsv, a value at most the maxT of its configuration that still decides the machine
 --replace    overwrite existing shard files / the chunk table of this stage
 
 Only the machines of decided.tsv get a certificate; the certificate is their dec.certs line, unchanged
-(tm cfg minb0 minb1 n_skip loop1 k maxT), and the configuration in decided.tsv must be the one of that line.
+(tm cfg minb0 minb1 n_skip loop1 k maxT; with --maxt: the maxT of the table and the ninth field `fast`), and the configuration in decided.tsv must be the one of that line.
 DECIDED machines whose lemma failed in the Coq stage of run_shard.sh are left out and counted. Checks: every
 RUNDIR has the same configs.tsv, which must equal docs/rrba_stage<STAGE>_configs.tsv (written if missing), and the
 parameters of every certificate must be those of its configuration; dec.tsv has one row per input machine, dec.certs
@@ -35,7 +37,7 @@ def die(msg):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--root', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-    ap.add_argument('--stage', required=True); ap.add_argument('--input'); ap.add_argument('--replace', action='store_true')
+    ap.add_argument('--stage', required=True); ap.add_argument('--input'); ap.add_argument('--maxt'); ap.add_argument('--replace', action='store_true')
     ap.add_argument('rundirs', nargs='+')
     a = ap.parse_args()
     root, st = os.path.abspath(a.root), a.stage
@@ -44,6 +46,7 @@ def main():
     inp = None
     if a.input:
         inp = set(l.rstrip('\n') for l in open(a.input))
+    maxt = dict(l.split() for l in open(a.maxt)) if a.maxt else None
     cfgtext, shard_lines, chunks, seen = None, collections.defaultdict(list), {}, {}
     nfail = 0
     for rd in a.rundirs:
@@ -86,6 +89,11 @@ def main():
             c = certs.get(tm)
             if c is None or c.split(' ')[1] != cfg:
                 die('%s/decided.tsv: %s has no dec.certs line with configuration %s' % (rd, tm, cfg))
+            if maxt is not None:
+                x = c.split(' ')
+                if tm not in maxt or int(maxt[tm]) > int(x[7]):
+                    die('%s: no maxT in %s, or one above that of the configuration' % (tm, a.maxt))
+                c = ' '.join(x[:7] + [maxt[tm], 'fast'])
             shard_lines[gen_rrba.shard_of_chunk(st, ch)].append(c)
             proven += 1
         nfail += ndec - proven
@@ -104,8 +112,8 @@ def main():
         die('malformed configuration list %s' % os.path.relpath(cp, root))
     for sh, lines in shard_lines.items():
         for l in lines:
-            x = l.split(' ')
-            if cfgs.get(x[1]) != tuple(x[2:8]):
+            x = gen_rrba.CERTRE.match(l).groups()
+            if not gen_rrba.params_ok(cfgs.get(x[1]), x):
                 die('%s: parameters differ from configuration %s' % (x[0], x[1]))
     d = os.path.join(root, gen_rrba.DIRNAME)
     os.makedirs(os.path.join(root, gen_rrba.CHUNK_DIR), exist_ok=True)

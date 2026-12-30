@@ -64,6 +64,7 @@ RRBA proof files (file id rrba/<shard>/<file>, rendered by scripts/gen_rrba.py i
     RRBA72.v <sha256>
     busycoq <commit>
     coq <first line of `coqc --print-version`>
+RRBA files with fast lemmas (scripts/gen_rrba.py) have the tag v9-rrba-fast and, after RRBA72.v, a line for RRBAFast72.v.
 (busycoq's RRBA.v and its dependencies are files of the pinned busycoq commit, so the commit line covers them)
 Halt proof files (file id halt/<table>/<file>, rendered by scripts/gen_halt.py into _build/halt/<table>/<file>.v) have
     bb7-verify-key v8-halt
@@ -71,20 +72,34 @@ Halt proof files (file id halt/<table>/<file>, rendered by scripts/gen_halt.py i
     BB72.v, Individual72.v, TC72.v, Chunk.v, BP.v, BPHalt.v <sha256> (one line each, in this order)
     busycoq <commit>
     coq <first line of `coqc --print-version`>
-(scripts/build.sh renders a bouncer, CTL, RRBA or halt file only if its sha256 equals the manifest, so the key covers
+Accelerated-checker proof files (file id accel/<shard>/<file>, rendered by scripts/gen_accel.py into
+_build/accel/<shard>/<file>.v) have
+    bb7-verify-key v10-accel
+    proof <sha256 of the rendered .v, as listed in certs/accel/files.tsv>
+    BB72.v, Individual72.v, BlockSim72.v <sha256> (one line each, in this order)
+    busycoq <commit>
+    coq <first line of `coqc --print-version`>
+Claim files of the dedicated proofs (file id special/<h|n>/<module>, rendered by scripts/gen_special.py) have
+    bb7-verify-key v11-special
+    proof <sha256 of the claim file, as listed in certs/special/files.tsv>
+    coq/special/<module>.v <sha256>
+    BB72.v, Individual72.v and the framework files named in certs/special/index.tsv (uses) <sha256> (one line each)
+    busycoq <commit>
+    coq <first line of `coqc --print-version`>
+(scripts/build.sh renders a bouncer, CTL, RRBA, halt, accel or claim file only if its sha256 equals the manifest, so the key covers
 the compiled text; scripts/check_sources.py checks each manifest against the rendering of its certificates). A file whose
 key is in the ledger was compiled by that exact Coq on exactly these sources and passed scripts/check_log.py; any
 change of any input gives a new key. (v1 keys, used with busycoq's TC.v proofs until 2026-12, also hashed a .idx
 file and only the first three framework files; no v2 key equals a v1 key.)
 
 Cost of a file: its estimated compile time on the reference machine in milliseconds, from the certificate rows
-(scripts/gen_bitpack.py: est_bp per lemma + 0.7 s per file; bouncer, CTL, RRBA and halt files: the est_ms column of
-their manifest, scripts/gen_bouncers.py, gen_ctl.py, gen_rrba.py, gen_halt.py). The planner multiplies it by --factor
+(scripts/gen_bitpack.py: est_bp per lemma + 0.7 s per file; the other families: the est_ms column of
+their manifest, scripts/gen_bouncers.py, gen_ctl.py, gen_rrba.py, gen_halt.py, gen_accel.py). The planner multiplies it by --factor
 (runner seconds per reference second; the merge summary reports the measured ratio).
 
 Ledger (verified/ledger.tsv on branch ci-verified): header line, then one row per verified key:
     key  file  lemmas  seconds  date  run
-(file = <shard>/<file> under coq/proofs without .v, or bouncers/, ctl/ or rrba/<shard>/<file>, or halt/<table>/<file>;
+(file = <shard>/<file> under coq/proofs without .v, or bouncers/, ctl/, rrba/ or accel/<shard>/<file>, or halt/<table>/<file>;
 seconds = coqc wall time of that file on one core).
 
 usage:
@@ -95,7 +110,8 @@ usage:
   ledger.py job PLAN.json ID [--timeout]                        -> the proof file paths of matrix job ID
                                                                    (or its per-file time limit in seconds)
   ledger.py collect --keys KEYS --summary SUMMARY.tsv --run RUN --out DIR
-                                                                -> DIR/verified.tsv (ledger rows), DIR/other.tsv
+                                                                -> DIR/verified.tsv (ledger rows), DIR/other.tsv,
+                                                                   DIR/memory.tsv (file, peak memory in MB)
   ledger.py merge --ledger L --keys KEYS --plan PLAN.json --out-ledger L2 --out-summary S.md DIR...
                                                                 -> exit 1 if any file FAILed
 """
@@ -108,7 +124,9 @@ FRAMEWORK_BOUNCER_PF = FRAMEWORK_BOUNCER + ('Chunk.v', 'ChunkRun.v', 'BouncersPF
 FRAMEWORK_CTL = ('BB72.v', 'Individual72.v', 'CTL.v', 'CTL72.v')
 FRAMEWORK_CTL_CPS = FRAMEWORK_CTL + ('CTLIter72.v',)
 FRAMEWORK_RRBA = ('BB72.v', 'Individual72.v', 'RRBA72.v')
+FRAMEWORK_RRBA_FAST = FRAMEWORK_RRBA + ('RRBAFast72.v',)
 FRAMEWORK_HALT = ('BB72.v', 'Individual72.v', 'TC72.v', 'Chunk.v', 'BP.v', 'BPHalt.v')
+FRAMEWORK_ACCEL = ('BB72.v', 'Individual72.v', 'BlockSim72.v')
 HEADER = 'key\tfile\tlemmas\tseconds\tdate\trun\n'
 
 
@@ -129,7 +147,7 @@ def keys(root, coq_version):
     fw = ''.join('%s %s\n' % (f, sha(os.path.join(root, 'coq', 'framework', f))) for f in FRAMEWORK)
     tail = fw + 'busycoq %s\ncoq %s\n' % (busycoq_commit(root), coq_version.strip().split('\n')[0])
     sys.path.insert(0, os.path.join(root, 'scripts'))
-    import gen_bitpack, gen_bouncers, gen_ctl, gen_halt, gen_rrba
+    import gen_accel, gen_bitpack, gen_bouncers, gen_ctl, gen_halt, gen_rrba, gen_special
     bad = []
     _, _, ests = gen_bitpack.plan(root, bad)
     if bad:
@@ -170,10 +188,17 @@ def keys(root, coq_version):
             res.append(('ctl/' + fid, hashlib.sha256(text.encode()).hexdigest(), n, est_ms))
     man, _, _ = gen_rrba.read_manifest(root)
     if man:
-        fwr = ''.join('%s %s\n' % (f, sha(os.path.join(root, 'coq', 'framework', f))) for f in FRAMEWORK_RRBA)
-        tailr = fwr + 'busycoq %s\ncoq %s\n' % (busycoq_commit(root), coq_version.strip().split('\n')[0])
+        tailsr = {}
+        for fast, fws, tag in ((False, FRAMEWORK_RRBA, 'v7-rrba'), (True, FRAMEWORK_RRBA_FAST, 'v9-rrba-fast')):
+            fwr = ''.join('%s %s\n' % (f, sha(os.path.join(root, 'coq', 'framework', f))) for f in fws)
+            tailsr[fast] = (tag, fwr + 'busycoq %s\ncoq %s\n' % (busycoq_commit(root), coq_version.strip().split('\n')[0]))
+        fshard = {}
         for fid, (n, est_ms, h) in sorted(man.items()):
-            text = 'bb7-verify-key v7-rrba\nproof %s\n' % h + tailr
+            sh = fid.split('/')[0]
+            if sh not in fshard:
+                fshard[sh] = gen_rrba.shard_is_fast(root, sh)
+            tag, tailr = tailsr[fshard[sh]]
+            text = 'bb7-verify-key %s\nproof %s\n' % (tag, h) + tailr
             res.append(('rrba/' + fid, hashlib.sha256(text.encode()).hexdigest(), n, est_ms))
     man, _, _, _ = gen_halt.read_manifest(root)
     if man:
@@ -182,6 +207,27 @@ def keys(root, coq_version):
         for fid, (n, est_ms, h) in sorted(man.items()):
             text = 'bb7-verify-key v8-halt\nproof %s\n' % h + tailh
             res.append(('halt/' + fid, hashlib.sha256(text.encode()).hexdigest(), n, est_ms))
+    man, _, _, _ = gen_accel.read_manifest(root)
+    if man:
+        fwa = ''.join('%s %s\n' % (f, sha(os.path.join(root, 'coq', 'framework', f))) for f in FRAMEWORK_ACCEL)
+        taila = fwa + 'busycoq %s\ncoq %s\n' % (busycoq_commit(root), coq_version.strip().split('\n')[0])
+        for fid, (n, est_ms, h) in sorted(man.items()):
+            text = 'bb7-verify-key v10-accel\nproof %s\n' % h + taila
+            res.append(('accel/' + fid, hashlib.sha256(text.encode()).hexdigest(), n, est_ms))
+    man = gen_special.read_manifest(root)
+    if man:
+        rows, bad = gen_special.read_index(root)
+        by = {gen_special.file_id(r): r for r in rows}
+        if bad or set(by) != set(man):
+            sys.exit('ledger.py: certs/special/ is inconsistent (run scripts/check_sources.py)')
+        for fid, (n, est_ms, h) in sorted(man.items()):
+            r = by[fid]
+            text = 'bb7-verify-key v11-special\nproof %s\ncoq/special/%s.v %s\n' % (
+                h, r['module'], sha(os.path.join(root, gen_special.SRC, r['module'] + '.v')))
+            text += ''.join('%s.v %s\n' % (f, sha(os.path.join(root, 'coq', 'framework', f + '.v')))
+                            for f in gen_special.FRAMEWORK + tuple(gen_special.uses(r)))
+            text += 'busycoq %s\ncoq %s\n' % (busycoq_commit(root), coq_version.strip().split('\n')[0])
+            res.append(('special/' + fid, hashlib.sha256(text.encode()).hexdigest(), n, est_ms))
     return res
 
 
@@ -285,7 +331,7 @@ def cmd_job(a):
     if a.timeout:     # per-file time limit: 3x the largest estimate of the job, at least 30 min
         print(max(1800, 3 * j['max_file_s'])); return
     for f in j['files']:
-        if f.startswith(('bouncers/', 'ctl/', 'rrba/', 'halt/')):   # rendered by scripts/build.sh (gen_<family>.py) first
+        if f.startswith(('bouncers/', 'ctl/', 'rrba/', 'halt/', 'accel/', 'special/')):   # rendered by scripts/build.sh (gen_<family>.py) first
             print(os.path.join(a.root, '_build', f + '.v'))
         else:
             print(os.path.join(a.root, 'coq', 'proofs', f + '.v'))
@@ -295,7 +341,7 @@ def cmd_collect(a):
     km = {r[0]: r for r in read_keys(a.keys)}
     os.makedirs(a.out, exist_ok=True)
     date = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
-    ver, other = [], []
+    ver, other, mem = [], [], []
     if os.path.exists(a.summary):
         for l in open(a.summary):
             x = l.rstrip('\n').split('\t')
@@ -303,6 +349,8 @@ def cmd_collect(a):
                 continue
             rel, st, secs, msg = x[0], x[1], x[2], x[3]
             r = km.get(rel)
+            if len(x) > 4 and x[4].isdigit():      # information only (scripts/ci/peakrss.py)
+                mem.append('%s\t%s' % (rel, x[4]))
             if st == 'OK' and r is not None and msg == 'lemmas %d' % r[2]:
                 ver.append('\t'.join((r[1], rel, str(r[2]), secs, date, a.run)))
             else:
@@ -311,6 +359,7 @@ def cmd_collect(a):
                 other.append('\t'.join((rel, st, secs, msg, str(r[3]) if r else '0')))
     open(os.path.join(a.out, 'verified.tsv'), 'w').write(''.join(v + '\n' for v in ver))
     open(os.path.join(a.out, 'other.tsv'), 'w').write(''.join(o + '\n' for o in other))
+    open(os.path.join(a.out, 'memory.tsv'), 'w').write(''.join(m + '\n' for m in mem))
     print('collect: %d verified, %d not verified' % (len(ver), len(other)))
 
 
@@ -356,6 +405,18 @@ def cmd_merge(a):
     if secs and cost:
         md += ['', 'Measured speed this run: runner time / reference estimate = %.2f (the planner factor; '
                '%d files, %.1f core-hours).' % (secs / (cost / 1000.0), nrate, secs / 3600)]
+    mem = []
+    for d in a.dirs:
+        for p in glob.glob(os.path.join(d, '**', 'memory.tsv'), recursive=True):
+            mem += [(int(m), f) for f, m in (l.rstrip('\n').split('\t') for l in open(p))]
+    if mem:
+        fam = {}
+        for m, f in mem:
+            fam.setdefault(f.split('/')[0] if f.count('/') > 1 else 'bitpack', []).append(m)
+        md += ['', '## Peak memory of coqc in this run (MB per file; a job compiles up to 4 files at a time)', '',
+               '| family | files | median | max |', '|---|---|---|---|'] + \
+              ['| %s | %d | %d | %d |' % (k, len(v), sorted(v)[len(v) // 2], max(v)) for k, v in sorted(fam.items())] + \
+              ['', 'Largest: ' + ', '.join('`%s` %d' % (f, m) for m, f in sorted(mem, reverse=True)[:10])]
     if fails:
         md += ['', '## Failed (not added to the ledger)', ''] + ['- `%s`: %s' % (o[0], o[3]) for o in fails]
     if tmo:

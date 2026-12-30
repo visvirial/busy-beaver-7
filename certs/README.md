@@ -5,8 +5,8 @@ and the `tools/tcplan.c` budgets: one row per machine, all 233,138 `TC`/`CYCLER`
 `b000` ... `b126`, `r000`, `r001`), plus the 21,214 `TC`/`CYCLER` machines of the second gpulin pass (plan A, 2^34
 steps over the run-C2 input; shards `g000` ... `g021`, added with `make_certs.py --add`, see docs/method.md 2g), plus the 7
 translated cyclers among the children of halters (not holdouts; shard `k000`, `--add` with `tools/linref3.c` rows at
-2^34 steps, see docs/method.md 2h). The proof
-files in `coq/proofs/` are rendered from these rows by `scripts/gen_bitpack.py`, which also writes the `file` and
+2^34 steps, see docs/method.md 2h) and 10 more machines from the second gpulin pass over them (shard `k001`). Machines proven by the other
+checkers have their own directories, described below. The proof files in `coq/proofs/` are rendered from these rows by `scripts/gen_bitpack.py`, which also writes the `file` and
 `lemma` columns. Rows are sorted by file and lemma. (Until December 2026 a row was added only after the machine's
 `TC.v` lemma had been accepted on the compute hosts; see the git history up to commit `163e2d5`.)
 
@@ -130,20 +130,25 @@ minus the stage-A decided machines; 240 shards, 175,381 machines) shard `cNNN` f
 minus the stage-B decided machines and the halters of `halters/halters_sweep.tsv`; 240 shards, 173,004 machines)
 and shard `dNNN` for stage D (the stage-C input minus the stage-C decided machines; 240 shards, 79,459 machines);
 shard `eNNN` for stage E (the children of halters with more than one `---`, which are not in the holdout list, in
-chunks of 200 or 50 machines; 20 shards, 59,453 machines, see docs/method.md 2h).
+chunks of 200 or 50 machines; 20 shards, 59,453 machines, see docs/method.md 2h) and shard `f000` for stage F (children
+that were still open, 1,504 machines; chunk `c0000` is the 82 children of `halters_gpulin34` halters, `c0001` ... `c0008` are pieces
+of 200 of the 1,422 decided children of accelerated halters) and shard `g000` for stage G (176 children of 12 later halters),
+shards `h000` ... `h002` for stage H (6,134 children of 228 halters), `i000` for stage I (519 holdouts decided by dfgih and Claude Sonnet 5.6) and
+`j000`, `j001` for stage J (5,017 children of 189 halters).
 These `bNNN` names are unrelated to the main-scan shards of `certs/`. Format (space-separated):
 
 ```
 <tm> <constructor> <n> <n> ...
 ```
 
-| constructor | numbers |
+| constructor | arguments |
 |---|---|
 | `CPS_LRU_FAR` | `maxT maxS bsz bmaxT len1 len2 len3 LRU_n` |
 | `RWL_mod_FAR` | `maxT maxS bsz bmaxT mnc mod len1 len2` |
 | `CPS_LRU` | `simT maxT maxS bsz bmaxT len1 len2 len3 LRU_n` |
 | `RWL_mod` | `simT maxT maxS bsz bmaxT mnc mod len1 len2` |
 | `RNGS_mod_QSym_FAR` | `maxT maxS len1 len2 LRU_n mnc mod NG_n len_h bs_n` |
+| `NG` | `simT maxT maxS NG_n len1 len2 LRU_n asth` (n-gram CPS with history, stage I; `asth` is `true` or `false`) |
 
 (constructors of `DeciderParameter` in busycoq's `CTL.v`; `maxT`/`maxS` are step and size limits of the Coq run,
 `bsz`/`bmaxT` the block size and its simulation limit, the others parameters of the tape language). Each line
@@ -169,9 +174,9 @@ tab-separated, sorted by machine) records where each certificate of that stage c
 | column | meaning |
 |---|---|
 | `tm` | the machine (one row per certificate of the stage, no other rows) |
-| `chunk` | the input chunk `cNNNN` (5,000 machines of the stage input list; stage E: 200 or 50 children, numbered as in docs/method.md 2h) the machine was decided in; the shard is `<stage><NNNN // 10>` |
-| `config` | the deciding configuration: 1-based line number in `docs/ctl_stage<STAGE>_configs.txt` (the stage's cascade, in order) of ccz181078's C++ decider, see docs/method.md |
-| `coq_pass` | `1`: the term printed by `main.cpp to_coq` for that configuration compiled as is; `2`: it needed `maxT` and `maxS` raised 10 times (the stored term is the raised one); `3`: raised 100 times (stages C and D); `r`: the stored term is not the one printed for the deciding configuration but another certificate whose lemma compiled (stage C only: 118 machines, 117 of configuration 8 and 1 of configuration 6, whose printed term failed at every limit, with `NG_n`/`bs_n` found by a corrected C++ search, see docs/method.md; 4 machines whose lemma was compiled from the term of another configuration of the cascade in a test sample of the Coq check); `config` is still the deciding configuration |
+| `chunk` | the input chunk `cNNNN` (5,000 machines of the stage input list; stage E: 200 or 50 children, numbered as in docs/method.md 2h; stage F: a piece of the list of decided machines, see above; stages H and J: one chunk per group of configurations, see docs/method.md 2h; stage I: `c0000`) the machine was decided in; the shard is `<stage><NNNN // 10>` |
+| `config` | the deciding configuration: 1-based line number in `docs/ctl_stage<STAGE>_configs.txt` (the stage's cascade, in order) of ccz181078's C++ decider, see docs/method.md (stage I: the settings of dfgih's decider) |
+| `coq_pass` | `1`: the term printed by `main.cpp to_coq` for that configuration compiled as is; `2`: it needed `maxT` and `maxS` raised 10 times (the stored term is the raised one); `3`: raised 100 times (stages C and D); `r`: the stored term is not the one printed for the deciding configuration but another certificate whose lemma compiled (stage C only: 118 machines, 117 of configuration 8 and 1 of configuration 6, whose printed term failed at every limit, with `NG_n`/`bs_n` found by a corrected C++ search, see docs/method.md; 4 machines whose lemma was compiled from the term of another configuration of the cascade in a test sample of the Coq check; stage F: 1 machine); `config` is still the deciding configuration |
 
 The provenance is documentation only: the proofs do not depend on it. `scripts/gen_ctl.py check` (and therefore
 `scripts/check_sources.py`) checks that every certificate has exactly one provenance row, that the chunk belongs to
@@ -194,7 +199,7 @@ input of each chunk (count and sha256 in `chunks/a.tsv`) equals the chunk of the
 disjointness).
 
 Stages B, C and D of the RRBA run are committed as well (1,507,380 machines in 2,014 shards,
-13.6 MB). They were decided by `rrba-rs`, a Rust port of `RRBA72.decide_loop2` used as a drop-in
+13.6 MB), and so is stage E (168,005 machines in 355 shards, 1.6 MB). They were decided by `rrba-rs`, a Rust port of `RRBA72.decide_loop2` used as a drop-in
 replacement of `rrba72` (see docs/method.md), and only machines whose lemma then compiled in the Coq check of the run
 got a certificate:
 
@@ -203,6 +208,7 @@ got a certificate:
 | B | `b000` ... `b538` | the 4,323,723 machines of the 4,016 stage-A chunks that stage A did not decide | `RA` -> `RB` -> `RC4` | 235,465 | 235,465 |
 | C | `c000` ... `c899` | 4,984 further C2 chunks (c0000 ... c8999) whose C2 run had finished, each minus the machines C2 decided in it: 6,320,873 machines | `RL` | 975,701 | 975,701 |
 | D | `d000` ... `d899` | the 5,345,172 machines of the stage-C chunks that stage C did not decide | `RA` -> `RB` -> `RC4` | 296,270 | 296,214 |
+| E | `e000` ... `e354` | the 8,870,535 holdouts open on 2026-12-23, in 3,549 chunks `o0000` ... `o3548` of 2,500 machines (consecutive pieces of the sorted list) | `V2` -> `V8` -> `V4` -> `V3` -> `V6` -> `V5` | 168,005 | 168,005 |
 
 11 of these lemmas (1 of stage B, 10 of stage D, all `RC4`) hit the 1,800 s limit per file of the run's Coq check and were
 compiled later, one per file with a longer limit (see docs/method.md 2c'). 56 DECIDED machines of stages B-D already had a
@@ -212,57 +218,61 @@ against the run outputs of the stage it comes from (stage A, run C2, stage C) be
 stages B-D has a stage-A, stage-3 (or any other C2-decided), TC/CYCLER, bouncer or CTL certificate or a halters row.
 Together: 11,491,770 machines in the C2 list - 76,412 of stage 3 = 11,415,358, - 770,762 RRBA machines of stage A =
 10,644,596; minus the 21,214 `TC`/`CYCLER` machines and 21,151 halters of the second gpulin pass = 10,602,231,
-- 1,507,380 RRBA machines of stages B-D = 9,094,851 holdouts that are neither proven non-halting
-here nor listed as halters.
+- 1,507,380 RRBA machines of stages B-D = 9,094,851, - 224,332 machines of the accelerated simulator (`certs/accel/`)
+- 168,005 RRBA machines of stage E, - 1,211 halters found by ctpoyo and 519 CTL machines of stage I = 8,700,784 open holdouts.
 
 `certs/rrba/<shard>.certs.gz` (gzip-compressed text, sorted by machine) hold one line per machine proven by busycoq's
 RRBA deciders (`RRBA.v`, by ccz181078; 7-state instance `coq/framework/RRBA72.v`). The RRBA run applies the cascade
 of `tools/rrba/configs.tsv` to its input list in chunks, one `tools/rrba/run_shard.sh` job per chunk (named
 `<letters><digits>`, e.g. `c0123`); shard `aNNN` holds the machines of stage A of the RRBA run proven in the chunks
-numbered `10*NNN` ... `10*NNN+9`, and shards `bNNN`, `cNNN` and `dNNN` likewise those of stages B, C and D (every
+numbered `10*NNN` ... `10*NNN+9`, and shards `bNNN` ... `eNNN` likewise those of stages B to E (every
 stage has its own letter, cascade and chunk table). (These names live
 in `certs/rrba/` and are unrelated to the CTL shards of `certs/ctl/` or the main-scan shards of `certs/`.) Format
-(space-separated, the line of `dec.certs` that `run_shard.sh` wrote for the machine, unchanged):
+(space-separated, the line of `dec.certs` that `run_shard.sh` wrote for the machine; unchanged in stages A to D, with a smaller `maxT` and the
+ninth field in stages E and F):
 
 ```
-<tm> <config> <minb0> <minb1> <n_skip> <loop1> <k> <maxT>
+<tm> <config> <minb0> <minb1> <n_skip> <loop1> <k> <maxT> [fast]
 ```
 
 | field | meaning |
 |---|---|
 | `tm` | the machine, standard text format (7 groups, `---` = undefined transition) |
-| `config` | name of the deciding row of the cascade (`RL`, `RA`, `RB`, `RC4`); `docs/rrba_stage<STAGE>_configs.tsv` is the cascade of the stage (a copy of the run's `tools/rrba/configs.tsv`), and the six numbers must be that row's parameters |
+| `config` | name of the deciding row of the cascade (`RL`, `RA`, `RB`, `RC4`; stage E: `V2` ... `V8`; stage F: all of these; stage G: `RL`, `RA`, `RB`, `RC4`); `docs/rrba_stage<STAGE>_configs.tsv` is the cascade of the stage (a copy of the run's `tools/rrba/configs.tsv`), and the six numbers must be that row's parameters (a `fast` line may have a smaller `maxT`) |
 | `minb0 minb1` | the pair `min_b` (thresholds of `find_all_loop1` in `RRBA.v`) |
 | `n_skip` | the number of `preprocess` passes of `find_loop2` |
 | `loop1` | `1`: `loop1_as_loop2 = true` (`decide_loop1_spec'`, `rrba72_loop1_correct`); `0`: `false` (`decide_loop2_spec'`, `rrba72_loop2_correct`) |
 | `k` | the bound `k` of `decide_loop2` |
-| `maxT` | the step limit `maxT` of `decide_loop2` |
+| `maxT` | the limit `maxT` of `decide_loop2` on the number of rules built (not of machine steps) |
+| `fast` | only in stages E and F: the lemma uses the faster search of `coq/framework/RRBAFast72.v`. All lines of a shard have it, or none |
 
 Each line becomes one lemma `~halts (TM_from_str "<tm>") c0` proven with
-`rrba72_loop<1|2>_correct _ (<minb0>%nat, <minb1>%nat) <n_skip> <k> <maxT>%N` (coq/framework/README.md); the
+`rrba72_loop<1|2>_correct _ (<minb0>%nat, <minb1>%nat) <n_skip> <k> <maxT>%N` (`rrba72_fast<1|2>_correct` for a `fast`
+line; coq/framework/README.md); the
 theorems hold for all arguments, so the values are hints: a wrong one makes `Qed` fail.
 
 As for the bouncers and the CTL machines, the proof files are not committed: `scripts/gen_rrba.py render` writes them
-to `_build/rrba/<shard>/<shard>_R<nnnn>.v` (the lemma lines are exactly those that `tools/rrba/rbatch.py` compiled in
-the run); the packing (sorted by estimated Qed time, files of about 120 s on the reference machine, at most 100 lemmas)
-is a deterministic function of the certificate lines. `certs/rrba/files.tsv` is the manifest (`file lemmas est_ms
+to `_build/rrba/<shard>/<shard>_R<nnnn>.v` (in stages A to D the lemma lines are exactly those that `tools/rrba/rbatch.py`
+compiled in the run); the packing (sorted by estimated Qed time, files of about 120 s, in stages E and F about 300 s, on the reference machine, at most 100
+lemmas) is a deterministic function of the certificate lines. `certs/rrba/files.tsv` is the manifest (`file lemmas est_ms
 sha256`, plus `# machines <count> sha256 <hash>` and `# stage <letter> machines <count> sha256 <hash>`).
 `scripts/make_rrba_certs.py` builds this directory from the finished `run_shard.sh` output directories of a stage: only
 machines whose lemma compiled and passed `rbatch.py check` in the run (`decided.tsv`) get a line; a DECIDED machine
-whose lemma failed is left out and counted.
+whose lemma failed is left out and counted. With `--maxt TABLE` it writes `fast` lines with the `maxT` of the table.
 
 **Chunk table.** `certs/rrba/chunks/<stage>.tsv` (header `chunk input input_sha256 decided proven`, tab-separated,
 sorted by chunk) has one row per input chunk of the stage: the number of input machines, the sha256 of the chunk's
 input list (one machine per line, in input order), the number of machines `rrba72` decided and the number proven
-(certificate lines). `scripts/gen_rrba.py check` (and therefore `scripts/check_sources.py`) requires that the proven
+(certificate lines). `certs/rrba/slow.tsv` lists the measured time of the 2,999 lemmas that are far slower than the
+estimate formula; it is used only for packing and planning. `scripts/gen_rrba.py check` (and therefore `scripts/check_sources.py`) requires that the proven
 counts of the chunks of every shard add up to its certificate lines. Like the CTL provenance, the table is
 documentation: the proofs do not depend on it.
 
 **Stage table.** `certs/rrba/stages.tsv` (header `stage input runner`, tab-separated) states for every stage where its
 input comes from and which runner decided it: input `C2` means that each chunk is the chunk of the C2 list minus the
-machines C2 decided in it (stages A and C), a stage letter means that each chunk is that stage's input of the same
+machines C2 decided in it (stages A and C), `OPEN` that the chunks are pieces of the list of open holdouts (stage E) or the lists of open children of halters (stages F and G), a stage letter means that each chunk is that stage's input of the same
 chunk minus the machines that stage DECIDED there (stage B from A, stage D from C); the runner is `rrba72` (stage A)
-or `rrba-rs` with the sha256 of its binary (stages B-D). `scripts/gen_rrba.py check` checks on the chunk tables that
+or `rrba-rs` with the sha256 of its binary (stages B-G). `scripts/gen_rrba.py check` checks on the chunk tables that
 every stage with certificates is listed, that a stage with input `p` has exactly the chunks of `p` with undecided
 machines, each with input = input(`p`) - DECIDED(`p`), and that no chunk is in two stages with input `C2`. The
 machine lists of the chunks were checked against the run outputs before publication (their sha256 are in the chunk
@@ -273,7 +283,8 @@ from DECIDED, not from proven), so they stay open.
 
 `certs/halt/<table>.tsv` (plain text, tab-separated, header `tm steps rounds`, sorted by machine) holds one row for
 every machine of `halters/<table>.tsv`, for the four tables `halters` (6,009 rows), `halters_ext` (5,841),
-`halters_sweep` (18,475) and `halters_gpulin34` (21,151): 51,476 machines.
+`halters_sweep` (18,475) and `halters_gpulin34` (21,151): 51,476 machines; and for `halters_children`
+(1,406 halting children of halters, not holdouts, docs/method.md 2h) and `halters_ctpoyo` (2 halters found by ctpoyo).
 
 | column | meaning |
 |---|---|
@@ -281,7 +292,7 @@ every machine of `halters/<table>.tsv`, for the four tables `halters` (6,009 row
 | `steps` | the step count of the halter table (steps until the undefined transition is reached, counting it); not used by the proof, only for the time estimate and the check against the table |
 | `rounds` | the hint `p` of `bp_HALT_spec` (coq/framework/BPHalt.v): the simulator runs at most `p * 1024` chunk macro steps; `steps / 1024 + 2` (every macro step is at least one machine step, so `steps / 1024 + 1` would suffice) |
 
-Each row becomes one lemma `halts (TM_from_str "<tm>") c0` (a positive claim; the only family with one) proven with
+Each row becomes one lemma `halts (TM_from_str "<tm>") c0` (a positive claim) proven with
 `bp_HALT_spec _ <rounds>%positive`. The value is a hint: a wrong value, or a machine that does not halt, makes `Qed`
 fail.
 
@@ -289,8 +300,43 @@ The proof files are not committed: `scripts/gen_halt.py render` writes them to `
 the packing (sorted by estimated Qed time, `0.4 s + steps / 2e8` per lemma on the reference machine, files of about
 120 s, at most 100 lemmas) is a deterministic function of the rows. `certs/halt/files.tsv` is the manifest (`file
 lemmas est_ms sha256`, plus `# machines <count> sha256 <hash>` and `# table <table> machines <count> sha256 <hash>`).
-`scripts/gen_halt.py certs` wrote the three certificate files from the halter tables; `scripts/gen_halt.py check`
+`scripts/gen_halt.py certs` wrote the certificate files from the halter tables; `scripts/gen_halt.py check`
 (and therefore `scripts/check_sources.py`) re-renders every file and compares it with the manifest, and requires that
 the machines of `certs/halt/<table>.tsv` are exactly those of `halters/<table>.tsv` with the same `steps`, that
 `rounds * 1024 >= steps`, and that no halting machine has a TC/CYCLER certificate (the bouncer, CTL and RRBA checks
 already exclude every machine of `halters/*.tsv`).
+
+## Accelerated-checker certificates (`certs/accel/`)
+
+`certs/accel/<shard>.certs.gz` holds one line per machine that the accelerated block simulator
+([tools/blocksim/](../tools/blocksim/README.md)) decided and that `accel_halts` / `accel_nonhalts` of
+[BlockSim72.v](../coq/framework/BlockSim72.v) proves. Shards `h<NNN>` hold halting machines, shards `n<NNN>` machines that
+never halt (translated cyclers and cyclers); 1,000 machines per shard, sorted by machine within each kind. The
+100 machines of shard `n100` and the machines of the shards `h900` ... `h935` and `n920` ... `n935` (12,957 halting, 50 not) are
+children of halters (docs/method.md 2h) and not in the holdout list. The shards `h950` and `h951` are 1,205 holdouts found by ctpoyo.
+All others are holdouts as well.
+
+    <tm> <H|N> <p> <K> <N> <steps>
+
+| field | meaning |
+|---|---|
+| `tm` | the machine, standard text format |
+| `H` / `N` | the claim: halts / does not halt |
+| `p` | block size of the run-length encoded tape, 1 to 12 |
+| `K` | largest number of cell-by-cell steps inside one window |
+| `N` | largest number of chain operations: those counted by `tools/blocksim`, plus 16 |
+| `steps` | `H`: steps until the undefined transition is reached, counting it, as computed by `tools/blocksim`; `N`: `-` |
+
+Each line becomes one lemma. `p`, `K` and `N` are hints: bad values can only make `Qed` fail, never prove a false claim. **`steps` is a
+simulation result, not a proven number**: the lemma says that the machine halts, not when.
+
+The proof files are not committed: `scripts/gen_accel.py render` writes them to `_build/accel/<shard>/<shard>_A<nnnn>.v`.
+`certs/accel/files.tsv` is the manifest (`file lemmas est_ms sha256`, plus the count and set hash of all machines and of
+either kind). `scripts/gen_accel.py check` (and therefore `scripts/check_sources.py`) re-renders every file, compares it
+with the manifest, and requires that no machine has a certificate of another family or a row in `halters/*.tsv`.
+
+## Dedicated proofs (`certs/special/`)
+
+`certs/special/index.tsv` has one row per machine with a hand-written proof in [coq/special/](../coq/special/README.md): `tm`, `claim` (`H`: halts),
+`module` and `theorem` of the proof, `uses` (framework files besides the common ones), `est_ms`, `steps` (from a separate program, not proven) and
+`source`. `scripts/gen_special.py` renders the claim file of each machine from this row; `certs/special/files.tsv` is the manifest.

@@ -1,6 +1,6 @@
 # ci: quick checks on every push and pull request (a few minutes).
-#   - repository audit (scripts/check_sources.py, including the re-rendering of every bouncer, CTL and RRBA proof file
-#     from certs/bouncers/, certs/ctl/ and certs/rrba/ against the manifests) and a scan for private paths / host names
+#   - repository audit (scripts/check_sources.py, including the re-rendering of every proof file that is
+#     not committed from certs/<family>/ against the manifests) and a scan for private paths / host names
 #   - busycoq dependencies + 7-state framework + bitpack and bouncer checkers built with Coq 8.20.1 (official coqorg/coq
 #     image)
 #   - Print Assumptions of the bouncer checkers' main theorems, of the halting checker's bp_HALT_spec (BPHalt.v) and of
@@ -9,7 +9,8 @@
 #   - a small pseudo-random sample of lemmas of both kinds (seeded by the commit SHA) compiled and checked with
 #     check_log.py, including two stage-1 bouncer certificates checked with the chunked-prefix checker (BouncersPF)
 #     and, once certs/ctl/, certs/rrba/ and certs/halt/ exist, CTL, RRBA and halting lemmas (two short halters and one
-#     longer one), and, once certs/bouncers/ has stage-3 (run C2) files, one stage-3 certificate
+#     longer one), and, once certs/bouncers/ has stage-3 (run C2) files, one stage-3 certificate, and two halting and two
+#     non-halting lemmas of the accelerated checker (certs/accel/), and the claims of all dedicated proofs (coq/special/)
 #   - the bouncer decider tools (tools/bouncers/: bpf, certsim, bouncer7 with the pinned nightly Rust) built and run on
 #     a few machines of both stages of the bouncer run, against the rows and certificates of the run
 #   - the accelerated block simulator (tools/blocksim/) built and run on machines with known answers
@@ -73,6 +74,9 @@ jobs:
       - name: Accelerated checkers (tools/accelcoq/), proofs accepted and broken hints rejected
         run: tools/accelcoq/test/run_test.sh coq .
 
+      - name: Checks of the dedicated proofs (coq/special/) reject wrong claims
+        run: python3 scripts/ci/test_special.py .
+
       - name: Compile a sample of lemmas
         env:
           SEED: ${{ github.sha }}
@@ -82,13 +86,16 @@ jobs:
             --ctl-out _build/ci/ci_sample_ctl.v --ctl-lemmas 2 \
             --bouncer-pf-out _build/ci/ci_sample_bouncers_pf.v --bouncer-pf-lemmas 2 --bouncer-s3-lemmas 1 \
             --rrba-out _build/ci/ci_sample_rrba.v --rrba-lemmas 2 --rrba-long-lemmas 1 --rrba-max-cost 30 \
-            --halt-out _build/ci/ci_sample_halt.v --halt-lemmas 2 --halt-long-lemmas 1 --halt-max-cost 30
+            --halt-out _build/ci/ci_sample_halt.v --halt-lemmas 2 --halt-long-lemmas 1 --halt-max-cost 30 \
+            --accel-out _build/ci/ci_sample_accel.v --accel-nonhalt-out _build/ci/ci_sample_accel_n.v --accel-lemmas 2
           files=(_build/ci/ci_sample.v _build/ci/ci_sample_bouncers.v _build/ci/ci_sample_bouncers_pf.v)
           [ -f _build/ci/ci_sample_ctl.v ] && files+=(_build/ci/ci_sample_ctl.v)   # only once certs/ctl/ exists
           [ -f _build/ci/ci_sample_rrba.v ] && files+=(_build/ci/ci_sample_rrba.v)   # only once certs/rrba/ exists
           [ -f _build/ci/ci_sample_halt.v ] && files+=(_build/ci/ci_sample_halt.v)   # only once certs/halt/ exists
+          for f in _build/ci/ci_sample_accel.v _build/ci/ci_sample_accel_n.v; do [ -f "$f" ] && files+=("$f"); done   # certs/accel/
+          for f in $(awk '$1 != "file" {print $1}' certs/special/files.tsv); do files+=("_build/special/$f.v"); done   # all dedicated proofs
           scripts/build.sh -j 4 --reuse-lib --no-source-check --timeout 900 "${files[@]}"
-          for f in "${files[@]}"; do grep -E 'Finished transaction' "_build/logs/_other/$(basename "$f" .v).log"; done
+          for f in "${files[@]}"; do case "$f" in _build/special/*) ;; *) grep -E 'Finished transaction' "_build/logs/_other/$(basename "$f" .v).log" ;; esac; done
 
   bouncer-tools:
     runs-on: ubuntu-latest

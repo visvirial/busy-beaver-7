@@ -24,17 +24,24 @@ The proof files are a pure function of certs/ (scripts/gen_bitpack.py). This che
     every halt proof file has the lemma count and sha256 listed in the manifest certs/halt/files.tsv and no other
     file is listed, the machines of certs/halt/<table>.tsv are exactly those of halters/<table>.tsv with the same
     step counts (for all three tables), the machine set has the count and sha256 stated in the manifest, and no
-    halting machine has a TC/CYCLER certificate (the other families exclude the halters themselves, see above).
+    halting machine has a TC/CYCLER certificate (the other families exclude the halters themselves, see above);
+  - the accel part (scripts/gen_accel.py check): the same for certs/accel/ and its manifest certs/accel/files.tsv, and no
+    machine of it has a certificate of any other family or a row in halters/*.tsv;
+  - the dedicated proofs (scripts/gen_special.py check): coq/special/ holds exactly the files of certs/special/index.tsv, they
+    use no forbidden command and no undeclared framework file, the manifest certs/special/files.tsv is the rendering of the
+    index, and no machine of it occurs in another family or in halters/*.tsv.
 Exit 0 only if no problem is found."""
 import glob, os, re, sys
 
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, os.path.join(ROOT, 'scripts'))
+import gen_accel  # noqa: E402
 import gen_bitpack  # noqa: E402
 import gen_bouncers  # noqa: E402
 import gen_ctl  # noqa: E402
 import gen_halt  # noqa: E402
 import gen_rrba  # noqa: E402
+import gen_special  # noqa: E402
 
 LEMMA = re.compile(r'^Lemma (nh_\d+): ~halts \(TM_from_str "([^"]*)"\) c0\.\n(Proof\..*)$', re.M)
 
@@ -98,6 +105,14 @@ def main():
         msg, bh = gen_halt.check(ROOT)
         print('check_sources: ' + msg)
         bad += bh
+    if os.path.isdir(os.path.join(ROOT, 'certs', 'accel')):
+        msg, ba = gen_accel.check(ROOT)
+        print('check_sources: ' + msg)
+        bad += ba
+    if os.path.isdir(os.path.join(ROOT, 'certs', 'special')) or os.path.isdir(os.path.join(ROOT, 'coq', 'special')):
+        msg, bs = gen_special.check(ROOT)
+        print('check_sources: ' + msg)
+        bad += bs
     for b in bad[:100]:
         print('PROBLEM', b)
     sys.exit(1 if bad else 0)

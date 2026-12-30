@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # build.sh: compile the BusyCoq dependencies, the 7-state framework with the bitpack and bouncer checkers and every
 # proof file (coq/proofs/, the bouncer files rendered from certs/bouncers/, the CTL files rendered from certs/ctl/,
-# the RRBA files rendered from certs/rrba/ and the halt files rendered from certs/halt/), and check that every
+# the RRBA files rendered from certs/rrba/, the halt files rendered from certs/halt/ and the accelerated-checker files
+# rendered from certs/accel/), and check that every
 # Print Assumptions block lists only the allowed axioms.
 #
 # usage: scripts/build.sh [-j N] [--framework-only] [--no-source-check] [--reuse-lib] [--timeout S]
@@ -12,24 +13,29 @@
 #                      bouncer manifest == scripts/gen_bouncers.py rendering of certs/bouncers/,
 #                      CTL manifest == scripts/gen_ctl.py rendering of certs/ctl/,
 #                      RRBA manifest == scripts/gen_rrba.py rendering of certs/rrba/,
-#                      halt manifest == scripts/gen_halt.py rendering of certs/halt/)
+#                      halt manifest == scripts/gen_halt.py rendering of certs/halt/,
+#                      accel manifest == scripts/gen_accel.py rendering of certs/accel/,
+#                      claim files of the dedicated proofs == scripts/gen_special.py rendering of certs/special/)
 #   --reuse-lib        keep an existing _build/lib if its stamp (sha256 of every library source + coqc version)
 #                      matches; otherwise rebuild it (used by CI with a cached _build/lib)
 #   --timeout S        per proof file time limit in seconds (status TIMEOUT; default: none)
 #   --stop-after EPOCH do not start a proof file after this unix time (status SKIP)
 #   --hard-end EPOCH   cap each file's time limit so that it ends by this unix time (status TIMEOUT)
-#   PROOF.v ...        compile only these proof files (default: every coq/proofs/**/*.v, every bouncer, CTL, RRBA and
-#                      halt file).
+#   PROOF.v ...        compile only these proof files (default: every coq/proofs/**/*.v, every bouncer, CTL, RRBA,
+#                      halt and accel file).
 #                      Bouncer files are _build/bouncers/<shard>/<file>.v; they are (re)rendered from certs/bouncers/
 #                      by scripts/gen_bouncers.py before compiling (the rendering must match the manifest); likewise
 #                      CTL files _build/ctl/<shard>/<file>.v from certs/ctl/ by scripts/gen_ctl.py and RRBA files
 #                      _build/rrba/<shard>/<file>.v from certs/rrba/ by scripts/gen_rrba.py and halt files
-#                      _build/halt/<table>/<file>.v from certs/halt/ by scripts/gen_halt.py
+#                      _build/halt/<table>/<file>.v from certs/halt/ by scripts/gen_halt.py and accel files
+#                      _build/accel/<shard>/<file>.v from certs/accel/ by scripts/gen_accel.py and the claim files
+#                      _build/special/<h|n>/<module>.v of the dedicated proofs by scripts/gen_special.py
 # environment:
 #   BUSYCOQ=DIR        busycoq checkout (default: ./busycoq, the git submodule)
 #   ALLOW_UNPINNED=1   accept a busycoq checkout that is not at the pinned commit (NOT for claims)
 #   COQC=coqc          the Coq compiler (Coq/Rocq 8.20.x expected)
 # output: _build/lib (deps + framework .vo), _build/proofs (.vo), _build/logs/<proof>.log, _build/summary.tsv
+#         (columns: file, status, seconds, message, peak memory of coqc in MB)
 # exit status 0 only if every file compiled and every check passed.
 set -euo pipefail
 
@@ -49,7 +55,7 @@ while [ $# -gt 0 ]; do
     --timeout) TLIM=$2; shift 2 ;;
     --stop-after) STOP_AFTER=$2; shift 2 ;;
     --hard-end) HARD_END=$2; shift 2 ;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
     *) if [ -d "$(dirname "$1")" ]; then PROOFS+=("$(cd "$(dirname "$1")" && pwd)/$(basename "$1")")
        else PROOFS+=("$(realpath -m -s "$1")"); fi; shift ;;   # a bouncer file that is not rendered yet
   esac
@@ -86,7 +92,7 @@ while [ ${#todo[@]} -gt 0 ]; do
 done
 # CTL.v is busycoq's verify/CTL.v of commit 4075252 (a descendant of the pin that removes the axiom inj_pair2 from
 # CTL.v and changes nothing else); it is vendored as a framework file, so it must not be in the busycoq closure above
-FRAMEWORK=(BB72 Individual72 TC72 Chunk BP BPTC BPHalt BouncersVM BouncersVM72 BouncersVMT72 BouncersT72I ChunkRun BouncersPF CTL CTL72 CTLIter72 RRBA72 BlockSim72 BlockBouncer72)
+FRAMEWORK=(BB72 Individual72 TC72 Chunk BP BPTC BPHalt BouncersVM BouncersVM72 BouncersVMT72 BouncersT72I ChunkRun BouncersPF CTL CTL72 CTLIter72 RRBA72 RRBAFast72 BlockSim72 BlockBouncer72 SubstHalt72)
 # Chunk.v is generated; the committed file must be exactly the generator's output
 python3 "$ROOT/tools/gen_chunk.py" 10 "$NEW/Chunk.gen" || die "tools/gen_chunk.py failed"
 cmp -s "$NEW/Chunk.gen" "$ROOT/coq/framework/Chunk.v" || die "coq/framework/Chunk.v differs from tools/gen_chunk.py 10"
@@ -94,6 +100,13 @@ rm -f "$NEW/Chunk.gen"
 for f in "${FRAMEWORK[@]}"; do
   [ -e "$NEW/$f.v" ] && die "framework file $f.v clashes with a busycoq file"
   cp "$ROOT/coq/framework/$f.v" "$NEW/"
+done
+# the dedicated proofs (coq/special/) are compiled with the library; their claims are made by the files that
+# scripts/gen_special.py renders
+for p in "$ROOT"/coq/special/*.v; do
+  [ -e "$p" ] || continue
+  [ -e "$NEW/$(basename "$p")" ] && die "coq/special/$(basename "$p") clashes with a library file"
+  cp "$p" "$NEW/"
 done
 STAMP=$( (cd "$NEW" && sha256sum ./*.v; "$COQC" --print-version) | sha256sum | cut -d' ' -f1)
 if [ "$REUSE" = 1 ] && [ -f "$LIB/.stamp" ] && [ "$(cat "$LIB/.stamp")" = "$STAMP" ] \
@@ -123,12 +136,14 @@ if [ "$SRC_CHECK" = 1 ]; then
   python3 "$ROOT/scripts/check_sources.py" "$ROOT" || die "source check failed"
 fi
 
-# 3. proofs (the bouncer, CTL, RRBA and halt files are rendered from certs/bouncers/, certs/ctl/, certs/rrba/ and
-#    certs/halt/ first; gen_bouncers.py, gen_ctl.py, gen_rrba.py and gen_halt.py check them against their manifests)
+# 3. proofs (the bouncer, CTL, RRBA, halt and accel files are rendered from certs/bouncers/, certs/ctl/, certs/rrba/,
+#    certs/halt/ and certs/accel/ first; the gen_*.py scripts check them against their manifests)
 BDIR=$ROOT/_build/bouncers
 CDIR=$ROOT/_build/ctl
 RDIR=$ROOT/_build/rrba
 HDIR=$ROOT/_build/halt
+ADIR=$ROOT/_build/accel
+SDIR=$ROOT/_build/special
 if [ ${#PROOFS[@]} -eq 0 ]; then
   mapfile -t PROOFS < <(find "$ROOT/coq/proofs" -name '*.v' | sort)
   if [ -f "$ROOT/certs/bouncers/files.tsv" ]; then
@@ -151,11 +166,29 @@ if [ ${#PROOFS[@]} -eq 0 ]; then
     mapfile -t -O ${#PROOFS[@]} PROOFS < <(awk -F'\t' -v d="$HDIR" '$1 !~ /^#/ && $1 != "file" {print d "/" $1 ".v"}' \
                                              "$ROOT/certs/halt/files.tsv")
   fi
+  if [ -f "$ROOT/certs/accel/files.tsv" ]; then
+    python3 "$ROOT/scripts/gen_accel.py" render --out "$ADIR" || die "rendering the accel files failed"
+    mapfile -t -O ${#PROOFS[@]} PROOFS < <(awk -F'\t' -v d="$ADIR" '$1 !~ /^#/ && $1 != "file" {print d "/" $1 ".v"}' \
+                                             "$ROOT/certs/accel/files.tsv")
+  fi
+  if [ -f "$ROOT/certs/special/files.tsv" ]; then
+    python3 "$ROOT/scripts/gen_special.py" render --out "$SDIR" || die "rendering the claim files of coq/special/ failed"
+    mapfile -t -O ${#PROOFS[@]} PROOFS < <(awk -F'\t' -v d="$SDIR" '$1 != "file" {print d "/" $1 ".v"}' \
+                                             "$ROOT/certs/special/files.tsv")
+  fi
 else
-  BREQ=(); CREQ=(); RREQ=(); HREQ=()
+  BREQ=(); CREQ=(); RREQ=(); HREQ=(); AREQ=(); SREQ=()
   for p in "${PROOFS[@]}"; do case "$p" in "$BDIR/"*) BREQ+=("${p#"$BDIR/"}") ;; "$CDIR/"*) CREQ+=("${p#"$CDIR/"}") ;;
                                             "$RDIR/"*) RREQ+=("${p#"$RDIR/"}") ;; "$HDIR/"*) HREQ+=("${p#"$HDIR/"}") ;;
+                                            "$ADIR/"*) AREQ+=("${p#"$ADIR/"}") ;; "$SDIR/"*) SREQ+=("${p#"$SDIR/"}") ;;
                                           esac; done
+  if [ ${#SREQ[@]} -gt 0 ]; then
+    python3 "$ROOT/scripts/gen_special.py" render --out "$SDIR" "${SREQ[@]}" || die "rendering the claim files of coq/special/ failed"
+  fi
+  if [ ${#AREQ[@]} -gt 0 ]; then
+    printf '%s\n' "${AREQ[@]}" | xargs -d '\n' python3 "$ROOT/scripts/gen_accel.py" render --out "$ADIR" \
+      || die "rendering the accel files failed"
+  fi
   if [ ${#HREQ[@]} -gt 0 ]; then
     printf '%s\n' "${HREQ[@]}" | xargs -d '\n' python3 "$ROOT/scripts/gen_halt.py" render --out "$HDIR" \
       || die "rendering the halt files failed"
@@ -191,6 +224,8 @@ one() {
     "$ROOT/_build/ctl/"*) rel=ctl/${src#"$ROOT/_build/ctl/"} ;;
     "$ROOT/_build/rrba/"*) rel=rrba/${src#"$ROOT/_build/rrba/"} ;;
     "$ROOT/_build/halt/"*) rel=halt/${src#"$ROOT/_build/halt/"} ;;
+    "$ROOT/_build/accel/"*) rel=accel/${src#"$ROOT/_build/accel/"} ;;
+    "$ROOT/_build/special/"*) rel=special/${src#"$ROOT/_build/special/"} ;;
     *) rel=_other/$(basename "$src") ;;
   esac
   rel=${rel%.v}
@@ -205,12 +240,12 @@ one() {
     left=$((HARD_END - t0)); [ "$left" -lt 1 ] && left=1
     if [ "$lim" -eq 0 ] || [ "$left" -lt "$lim" ]; then lim=$left; fi
   fi
-  envp=()
+  envp=(); mem=$log.mem; rm -f "$mem"
   case "$rel" in ctl/*) [ -n "$CTL_OCAMLRUNPARAM" ] && envp=(env "OCAMLRUNPARAM=$CTL_OCAMLRUNPARAM") ;; esac
   if [ "$lim" -gt 0 ]; then
-    timeout -k 30 "$lim" "${envp[@]}" "$COQC" -q -noglob -Q "$LIB" BusyCoq -o "$out" "$src" > "$log" 2>&1 || rc=$?
+    python3 "$ROOT/scripts/ci/peakrss.py" "$mem" timeout -k 30 "$lim" "${envp[@]}" "$COQC" -q -noglob -Q "$LIB" BusyCoq -o "$out" "$src" > "$log" 2>&1 || rc=$?
   else
-    "${envp[@]}" "$COQC" -q -noglob -Q "$LIB" BusyCoq -o "$out" "$src" > "$log" 2>&1 || rc=$?
+    python3 "$ROOT/scripts/ci/peakrss.py" "$mem" "${envp[@]}" "$COQC" -q -noglob -Q "$LIB" BusyCoq -o "$out" "$src" > "$log" 2>&1 || rc=$?
   fi
   echo "EXIT $rc" >> "$log"
   st=FAIL; msg="coqc exit $rc"
@@ -219,7 +254,8 @@ one() {
     if msg=$(python3 "$ROOT/scripts/check_log.py" "$src" "$log" 2>&1); then st=OK; fi
   fi
   msg=${msg//$'\n'/; }; msg=${msg//$'\t'/ }
-  printf '%s\t%s\t%s\t%s\n' "$rel" "$st" "$(( $(date +%s) - t0 ))" "$msg"
+  mb=$(cat "$mem" 2>/dev/null || true); rm -f "$mem"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$rel" "$st" "$(( $(date +%s) - t0 ))" "$msg" "$mb"
 }
 export -f one
 printf '%s\n' "${PROOFS[@]}" | xargs -d '\n' -P "$J" -I{} bash -c 'one "$1"' _ {} | tee "$ROOT/_build/summary.tsv"

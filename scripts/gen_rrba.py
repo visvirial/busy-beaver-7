@@ -33,7 +33,10 @@ compiled):
     Lemma nh_<i>: ~halts (TM_from_str "<tm>") c0.
     Proof. apply (rrba72_loop<1|2>_correct _ (<minb0>%nat, <minb1>%nat) <n_skip> <k> <maxT>%N). vm_cast_no_check (eq_refl true). Time Qed.
 
-(rrba72_loop1_correct if loop1 = 1, rrba72_loop2_correct if loop1 = 0), and every file ends with
+(rrba72_loop1_correct if loop1 = 1, rrba72_loop2_correct if loop1 = 0). A certificate line may end with a ninth field
+`fast`: its lemma uses rrba72_fast<1|2>_correct (coq/framework/RRBAFast72.v: the same decider with a faster loop
+search) with the same arguments, and its maxT may be smaller than that of its configuration (scripts/make_rrba_certs.py
+--maxt). A shard has only lines of one kind, and a file with fast lemmas also imports RRBAFast72. Every file ends with
 Definition ALL := (nh_1, ..., nh_k). Print Assumptions ALL.  The theorems hold for all arguments; the certificate
 values are hints only: a wrong value makes Qed fail and can never produce a false lemma.
 
@@ -48,7 +51,8 @@ certificates of every shard.
 
 Stage table: certs/rrba/stages.tsv (header `stage input runner`, tab-separated, comment lines start with #) declares
 the input rule of every stage: `C2` (each chunk is the chunk of the run-C2 list minus the machines run C2 decided in
-it) or the letter p of an earlier stage (each chunk is the input of the same chunk in stage p minus the machines
+it), `OPEN` (the chunks are consecutive pieces of a list of the holdouts that were open when the stage was run; no rule
+to check besides the counts) or the letter p of an earlier stage (each chunk is the input of the same chunk in stage p minus the machines
 stage p DECIDED there); `runner` names the decider binary (documentation). If the table exists, `check` requires that
 every stage with certificates or a chunk table is declared, and, from the chunk tables alone: a stage with input p
 has exactly the chunks of p whose input exceeds their DECIDED count, each with input = input(p) - DECIDED(p); no
@@ -60,7 +64,8 @@ Qed time and then by TM; files are filled in this order and closed when the esti
 the file has MAX_PER_FILE lemmas. Files are <shard>/<shard>_R<nnnn>.v. The estimate (reference machine: one core,
 Coq 8.20.1, the same unit as scripts/gen_ctl.py) is EST_FILE per file plus, per lemma, EST_KNOWN[parameters] for
 the parameter sets of the cascade (measured Qed times of the postc2 sample and the 200-machine test run) and
-EST_T * maxT for any other parameter set; EST_TM overrides it for 11 machines with a much longer measured time.
+EST_T * maxT for any other parameter set, and EST_FAST for a fast lemma; EST_TM overrides it for 11 machines with a much longer measured time,
+and certs/rrba/slow.tsv (header `tm seconds`) lists the measured time of every fast lemma that is far slower than its formula.
 """
 import argparse, gzip, hashlib, os, re, sys
 
@@ -72,6 +77,7 @@ import gen_ctl  # noqa: E402
 import rbatch  # noqa: E402  (lemma_text: the lemma lines exactly as the run compiled them)
 
 TARGET_S = 120.0
+TARGET_BY_STAGE = {'e': 300.0}
 MAX_PER_FILE = 100
 EST_FILE = 1.0                         # loading RRBA72 and Individual72 (200-machine test: about 1 s per file)
 # Qed seconds per lemma on the reference machine (Coq 8.20.1), by (minb0, minb1, n_skip, loop1, k, maxT). postc2
@@ -96,13 +102,32 @@ EST_TM = {
     '1RB1RF_1RC1RE_1LD0RB_0RC0LD_1LF---_1RA0LG_1LF0LB': 518.6,
     '1RB1RG_1RC0LE_1RD0LE_1LC0RA_0LF1LC_1RG0RF_1RA---': 430.8,
 }
+# fast lemmas: FAST_0 + EST_FAST[loop1] * maxT^2 (34 lemmas of stage E, 0.6 to 61 s)
+FAST_0, EST_FAST = 0.3, {'1': 4e-7, '0': 7e-8}
 EST_T = 1.3e-3                         # other parameter sets: seconds per unit of maxT
+
+
+def read_slow(root):
+    """{tm: measured seconds} of certs/rrba/slow.tsv ({} if missing); ValueError for a malformed row or a repeated tm"""
+    p, res = os.path.join(root, 'certs', 'rrba', 'slow.tsv'), {}
+    if os.path.exists(p):
+        for l in open(p, encoding='ascii'):
+            if l.startswith('#') or l == 'tm\tseconds\n':
+                continue
+            m = re.match(r'^(%s)\t([1-9]\d{0,6})\n$' % rbatch.TM, l)
+            if not m or m.group(1) in res:
+                raise ValueError('certs/rrba/slow.tsv: bad or repeated row: %s' % l.rstrip('\n'))
+            res[m.group(1)] = float(m.group(2))
+    return res
+
+
+SLOW = read_slow(os.path.join(HERE, '..'))
 
 SHARDRE = re.compile(r'^[a-z]\d{3,4}$')
 CHUNKRE = re.compile(r'^[a-z]+(\d{4,5})$')
 GROUP = 10                             # chunks per shard
 TMRE = rbatch.TM
-CERTRE = rbatch.CERT_RE                # tm cfg minb0 minb1 n_skip loop1 k maxT (no leading zeros)
+CERTRE = rbatch.CERT_RE                # tm cfg minb0 minb1 n_skip loop1 k maxT [fast] (no leading zeros)
 DIRNAME = os.path.join('certs', 'rrba')
 MANIFEST = os.path.join(DIRNAME, 'files.tsv')
 MHEADER = 'file\tlemmas\test_ms\tsha256\n'
@@ -121,6 +146,16 @@ assert HDR.endswith('From BusyCoq Require Import RRBA72.\nFrom BusyCoq Require I
                     'Require Import String NArith. Open Scope string.\n')
 
 
+# the header of a file with fast lemmas
+HDR_FAST = HDR.replace('coq/framework/RRBA72.v).', 'coq/framework/RRBA72.v, RRBAFast72.v).').replace(
+    'From BusyCoq Require Import RRBA72.\n', 'From BusyCoq Require Import RRBA72.\nFrom BusyCoq Require Import RRBAFast72.\n')
+assert HDR_FAST.count('RRBAFast72') == 2
+
+
+def is_fast(c):
+    return c[8] is not None
+
+
 def stage(shard):
     """the stage letter of a shard (a for aNNN)"""
     return shard[0]
@@ -135,7 +170,11 @@ def shard_of_chunk(st, chunk):
 
 
 def est(c):
-    """estimated Qed seconds of certificate c = (tm, cfg, minb0, minb1, n_skip, loop1, k, maxT)"""
+    """estimated Qed seconds of certificate c = (tm, cfg, minb0, minb1, n_skip, loop1, k, maxT, fast)"""
+    if is_fast(c):
+        if c[0] in SLOW:
+            return SLOW[c[0]]
+        return FAST_0 + EST_FAST[c[5]] * int(c[7]) ** 2
     if c[0] in EST_TM:
         return EST_TM[c[0]]
     e = EST_KNOWN.get(tuple(c[2:8]))
@@ -152,7 +191,7 @@ def source(shard):
 
 def render(src, certs):
     """the text of one proof file; src is named in its header comment"""
-    return (HDR % src + ''.join(lemma(i, c) for i, c in enumerate(certs, 1)) +
+    return ((HDR_FAST if any(is_fast(c) for c in certs) else HDR) % src + ''.join(lemma(i, c) for i, c in enumerate(certs, 1)) +
             'Definition ALL := (%s).\nPrint Assumptions ALL.\n' % ', '.join('nh_%d' % i for i in range(1, len(certs) + 1)))
 
 
@@ -179,9 +218,21 @@ def read_configs(root, st):
     return res
 
 
+def shard_is_fast(root, shard):
+    """does the shard hold fast certificates? (all or none of its lines, read_shard checks it)"""
+    with gzip.open(os.path.join(root, DIRNAME, shard + '.certs.gz'), 'rt', encoding='ascii') as f:
+        return f.readline().endswith(' fast\n')
+
+
+def params_ok(cfg, c):
+    """are the parameters of certificate c those of its configuration cfg? A fast lemma may have a smaller maxT."""
+    return cfg is not None and (tuple(c[2:8]) == cfg or
+                                is_fast(c) and tuple(c[2:7]) == cfg[:5] and int(c[7]) <= int(cfg[5]))
+
+
 def read_shard(root, shard, bad, cfgs=None):
-    """[(tm, cfg, minb0, minb1, n_skip, loop1, k, maxT)] in file order; problems are appended to bad.
-    With cfgs ({name: params}), every line's parameters must be those of its configuration."""
+    """[(tm, cfg, minb0, minb1, n_skip, loop1, k, maxT, fast or None)] in file order; problems are appended to bad.
+    With cfgs ({name: params}), every line's parameters must be those of its configuration (params_ok)."""
     if not SHARDRE.match(shard):
         bad.append('unexpected certificate file %s/%s.certs.gz' % (DIRNAME, shard))
         return []
@@ -200,10 +251,12 @@ def read_shard(root, shard, bad, cfgs=None):
         if c[0] <= prev:
             bad.append('%s/%s.certs.gz:%d: lines not sorted by machine (or a duplicate)' % (DIRNAME, shard, ln))
         prev = c[0]
-        if cfgs is not None and cfgs.get(c[1]) != tuple(c[2:8]):
+        if cfgs is not None and not params_ok(cfgs.get(c[1]), c):
             bad.append('%s/%s.certs.gz:%d: configuration %s with other parameters than in docs/rrba_stage%s_configs.tsv'
                        % (DIRNAME, shard, ln, c[1], stage(shard).upper()))
         out.append(c)
+    if len(set(is_fast(c) for c in out)) > 1:
+        bad.append('%s/%s.certs.gz: fast and other certificates in one shard' % (DIRNAME, shard))
     return out
 
 
@@ -211,9 +264,10 @@ def plan_shard(shard, certs):
     """[(file id, [certs])] for one shard."""
     part = sorted(certs, key=lambda c: (est(c), c[0]))
     groups, cur, e = [], [], EST_FILE
+    target = TARGET_BY_STAGE.get(stage(shard), TARGET_S)
     for c in part:
         cur.append(c); e += est(c)
-        if e >= TARGET_S or len(cur) >= MAX_PER_FILE:
+        if e >= target or len(cur) >= MAX_PER_FILE:
             groups.append(cur); cur, e = [], EST_FILE
     if cur:
         groups.append(cur)
@@ -362,8 +416,8 @@ def read_stage_table(root, bad):
     for l in lines[1:]:
         x = l.split('\t')
         if (len(x) != 3 or not re.fullmatch(r'[a-z]', x[0]) or x[0] in res or not x[2]
-                or not (x[1] == 'C2' or (re.fullmatch(r'[a-z]', x[1]) and x[1] in res))):
-            bad.append('%s: malformed row %r (input must be C2 or an earlier stage)' % (STAGES, l[:60])); continue
+                or not (x[1] in ('C2', 'OPEN') or (re.fullmatch(r'[a-z]', x[1]) and x[1] in res))):
+            bad.append('%s: malformed row %r (input must be C2, OPEN or an earlier stage)' % (STAGES, l[:60])); continue
         res[x[0]] = (x[1], x[2])
     return res
 
@@ -382,6 +436,8 @@ def check_stage_rules(root, per, bad):
     owner = {}
     for st, (inp, _) in tab.items():
         if st not in rows:
+            continue
+        if inp == 'OPEN':
             continue
         if inp == 'C2':
             for ch in rows[st]:
@@ -465,6 +521,9 @@ def check(root, jobs):
             bad.append('manifest file %s is not rendered from the certificates' % f)
     if len(set(tms)) != len(tms):
         bad.append('%d machines have more than one RRBA certificate' % (len(tms) - len(set(tms))))
+    extra = set(read_slow(root)) - set(tms)
+    if extra:
+        bad.append('%d machines of certs/rrba/slow.tsv have no RRBA certificate' % len(extra))
     h = gen_bouncers.set_hash(tms)
     if (len(tms), h) != (mn, mh):
         bad.append('machine set: %d machines, sha256 %s; the manifest says %d, %s' % (len(tms), h, mn, mh))

@@ -4,7 +4,8 @@
                 [--bouncer-pf-out P.v] [--bouncer-pf-lemmas 2] [--pf-max-n0 3000000]
                 [--bouncer-s3-lemmas 0] [--s3-max-cost 20] [--rrba-out R.v] [--rrba-lemmas 2]
                 [--rrba-long-lemmas 0] [--rrba-max-cost 30]
-                [--halt-out H.v] [--halt-lemmas 2] [--halt-long-lemmas 0] [--halt-max-cost 30]:
+                [--halt-out H.v] [--halt-lemmas 2] [--halt-long-lemmas 0] [--halt-max-cost 30]
+                [--accel-out A.v] [--accel-nonhalt-out N.v] [--accel-lemmas 2]:
 write proof files with a pseudo-random sample of lemmas.
 
 The lemmas are drawn (random.Random(SEED)) from all certificate rows (certs/*.tsv) whose estimated Qed time on the
@@ -27,13 +28,15 @@ written while certs/rrba/ does not exist). With
 --halt-out, a sixth file is written with --halt-lemmas halting machines drawn from certs/halt/ (estimate
 scripts/gen_halt.py est at most --max-cost, i.e. the shorter halters) and --halt-long-lemmas more from the halters
 with an estimate above --max-cost and at most --halt-max-cost (halters_ext and halters_sweep), rendered by
-scripts/gen_halt.py (nothing is written while certs/halt/ does not exist). Used by
+scripts/gen_halt.py (nothing is written while certs/halt/ does not exist). --accel-out and --accel-nonhalt-out write
+--accel-lemmas halting and non-halting lemmas drawn from certs/accel/ (estimate at most --max-cost). Used by
 .github/workflows/ci.yml as a quick smoke test of the toolchain; the full check of every file is
 .github/workflows/verify.yml."""
 import argparse, os, random, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 sys.path.insert(0, os.path.join(ROOT, 'scripts'))
+import gen_accel  # noqa: E402
 import gen_bitpack  # noqa: E402
 import gen_bouncers  # noqa: E402
 import gen_ctl  # noqa: E402
@@ -53,6 +56,8 @@ ap.add_argument('--rrba-out'); ap.add_argument('--rrba-lemmas', type=int, defaul
 ap.add_argument('--rrba-long-lemmas', type=int, default=0); ap.add_argument('--rrba-max-cost', type=float, default=30.0)
 ap.add_argument('--halt-out'); ap.add_argument('--halt-lemmas', type=int, default=2)
 ap.add_argument('--halt-long-lemmas', type=int, default=0); ap.add_argument('--halt-max-cost', type=float, default=30.0)
+ap.add_argument('--accel-out'); ap.add_argument('--accel-nonhalt-out')
+ap.add_argument('--accel-lemmas', type=int, default=2)
 a = ap.parse_args()
 bad = []
 shards, _ = gen_bitpack.read_certs(ROOT, bad)
@@ -170,7 +175,7 @@ if a.rrba_out:
         c = rnd.choice(certs)
         if gen_rrba.est(c) <= a.max_cost and c not in rpick:
             rpick.append(c)
-            print('sample: %s RRBA %s %s est=%.2fs' % (s, c[0], ' '.join(c[1:]), gen_rrba.est(c)))
+            print('sample: %s RRBA %s %s est=%.2fs' % (s, c[0], ' '.join(x for x in c[1:] if x), gen_rrba.est(c)))
     nshort = len(rpick)
     for _ in range(100 * a.rrba_long_lemmas if allr else 0):   # the same draw among the longer lemmas
         if len(rpick) >= nshort + a.rrba_long_lemmas:
@@ -182,7 +187,7 @@ if a.rrba_out:
         c = rnd.choice(certs)
         if a.max_cost < gen_rrba.est(c) <= a.rrba_max_cost and c not in rpick:
             rpick.append(c)
-            print('sample: %s RRBA %s %s est=%.2fs' % (s, c[0], ' '.join(c[1:]), gen_rrba.est(c)))
+            print('sample: %s RRBA %s %s est=%.2fs' % (s, c[0], ' '.join(x for x in c[1:] if x), gen_rrba.est(c)))
     if rpick:
         os.makedirs(os.path.dirname(os.path.abspath(a.rrba_out)), exist_ok=True)
         open(a.rrba_out, 'w').write(gen_rrba.render('a sample of certs/rrba/ (scripts/ci/sample.py)', rpick))
@@ -203,3 +208,21 @@ if a.halt_out:
     if hpick:
         os.makedirs(os.path.dirname(os.path.abspath(a.halt_out)), exist_ok=True)
         open(a.halt_out, 'w').write(gen_halt.render('a sample of certs/halt/ (scripts/ci/sample.py)', [c for _, c in hpick]))
+for kind, out in (('H', a.accel_out), ('N', a.accel_nonhalt_out)):
+    alls = [s for s in gen_accel.shards(ROOT) if s[0] == kind.lower()]
+    if not out or not alls:
+        continue
+    apick = []
+    for _ in range(100 * a.accel_lemmas):                    # two-stage draw (shard, then machine), as for the bouncers
+        if len(apick) >= a.accel_lemmas:
+            break
+        s = rnd.choice(alls)
+        c = rnd.choice(gen_accel.read_shard(ROOT, s, bad))
+        if bad:
+            sys.exit('sample.py: invalid accel certificates: %s' % bad[0])
+        if gen_accel.est(c) <= a.max_cost and c not in apick:
+            apick.append(c)
+            print('sample: %s ACCEL %s est=%.2fs' % (s, ' '.join(c), gen_accel.est(c)))
+    if apick:
+        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+        open(out, 'w').write(gen_accel.render('a sample of certs/accel/ (scripts/ci/sample.py)', apick))

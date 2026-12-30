@@ -11,11 +11,12 @@
 # allowlist of scripts/check_log.py (CTL_ALLOWED: the primitive integers and arrays and their specification axioms;
 # busycoq's RRBA.v keeps its hash tables in primitive arrays), exactly one assumptions block per theorem:
 #   rrba72_loop1_correct, rrba72_loop2_correct (RRBA72.v)
+#   rrba72_fast1_correct, rrba72_fast2_correct (RRBAFast72.v)
 set -euo pipefail
 ROOT=$(cd "${1:-$(dirname "$0")/../..}" && pwd)
 COQC=${COQC:-coqc}
 LIB=$ROOT/_build/lib
-for f in BouncersPF BPHalt RRBA72 BlockSim72 BlockBouncer72; do
+for f in BouncersPF BPHalt RRBA72 RRBAFast72 BlockSim72 BlockBouncer72; do
   [ -f "$LIB/$f.vo" ] || { echo "check_assumptions: $LIB/$f.vo missing (run scripts/build.sh --framework-only)"; exit 2; }
 done
 THMS=(BouncersT72I.verify_bouncer_t72i_correct ChunkRun.prefix0_spec BouncersPF.verify_bouncer_pf_correct
@@ -32,8 +33,9 @@ else
   echo "check_assumptions: FAILED ($n of ${#THMS[@]} closed)"; cat "$D/out.txt"; exit 1
 fi
 
-RTHMS=(RRBA72.rrba72_loop1_correct RRBA72.rrba72_loop2_correct)
-{ echo 'From BusyCoq Require RRBA72.'
+RTHMS=(RRBA72.rrba72_loop1_correct RRBA72.rrba72_loop2_correct
+       RRBAFast72.rrba72_fast1_correct RRBAFast72.rrba72_fast2_correct)
+{ echo 'From BusyCoq Require RRBA72 RRBAFast72.'
   for t in "${RTHMS[@]}"; do echo "Print Assumptions $t."; done; } > "$D/rrba.v"
 (cd "$D" && "$COQC" -q -noglob -Q "$LIB" BusyCoq rrba.v) > "$D/rrba.txt" 2>&1 || { cat "$D/rrba.txt"; exit 1; }
 python3 -c '

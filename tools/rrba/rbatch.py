@@ -7,7 +7,8 @@ of rrba72 and configs.tsv). Its lemma is rendered as the two lines
     Lemma nh_<i>: ~halts (TM_from_str "<tm>") c0.
     Proof. apply (rrba72_loop<1|2>_correct _ (<minb0>%nat, <minb1>%nat) <n_skip> <k> <maxT>%N). vm_cast_no_check (eq_refl true). Time Qed.
 
-(rrba72_loop1_correct if loop1 = 1, rrba72_loop2_correct if 0; coq/framework/RRBA72.v), after the header HDR, and a
+(rrba72_loop1_correct if loop1 = 1, rrba72_loop2_correct if 0; coq/framework/RRBA72.v; with a ninth field `fast`:
+rrba72_fast<1|2>_correct, coq/framework/RRBAFast72.v), after the header HDR, and a
 file ends with  Definition ALL := (nh_1, ..., nh_k). Print Assumptions ALL.  The certificate parameters are only
 hints: the theorems hold for all arguments, so a wrong certificate can only make Qed fail.
 
@@ -35,9 +36,11 @@ HDR = ("(* BB(7): non-halting by busycoq's RRBA deciders (verify/RRBA.v; 7-state
        "From BusyCoq Require Import RRBA72.\n"
        "From BusyCoq Require Import Individual72.\n"
        "Require Import String NArith. Open Scope string.\n")
+# files with fast certificates (ninth field `fast`, coq/framework/RRBAFast72.v)
+HDR_FAST = HDR.replace('Require Import RRBA72.\n', 'Require Import RRBA72.\nFrom BusyCoq Require Import RRBAFast72.\n')
 TM = r'(?:[01][LR][A-G]|---){2}(?:_(?:[01][LR][A-G]|---){2}){6}'
 N3, N2 = r'(0|[1-9]\d{0,2})', r'(0|[1-9]\d?)'   # no leading zeros: the grammar of scripts/check_log.py
-CERT_RE = re.compile(r'^(' + TM + r') (\w+) ' + N3 + ' ' + N3 + ' ' + N2 + r' ([01]) ' + N2 + r' ([1-9]\d{0,8})$')
+CERT_RE = re.compile(r'^(' + TM + r') (\w+) ' + N3 + ' ' + N3 + ' ' + N2 + r' ([01]) ' + N2 + r' ([1-9]\d{0,8})(?: (fast))?$')
 ALLOWED = re.compile(r'^(PrimInt63\.[A-Za-z0-9_]+|PArray\.(?:array|make|get|set|length|get_make|get_set_same|'
                      r'get_set_other|length_make|length_set)|Uint63\.(?:eqb_refl|eqb_correct|ltb_spec|add_spec|'
                      r'mod_spec|of_to_Z))$')
@@ -59,14 +62,14 @@ def read_certs(path):
 
 
 def lemma_text(i, c):
-    tm, _cfg, b0, b1, ns, l1, k, t = c
+    tm, _cfg, b0, b1, ns, l1, k, t, fast = c
     return (f'Lemma nh_{i}: ~halts (TM_from_str "{tm}") c0.\n'
-            f'Proof. apply (rrba72_loop{1 if l1 == "1" else 2}_correct _ ({b0}%nat, {b1}%nat) {ns} {k} {t}%N). '
+            f'Proof. apply (rrba72_{"fast" if fast else "loop"}{1 if l1 == "1" else 2}_correct _ ({b0}%nat, {b1}%nat) {ns} {k} {t}%N). '
             f'vm_cast_no_check (eq_refl true). Time Qed.\n')
 
 
 def render(certs):
-    return (HDR + ''.join(lemma_text(i, c) for i, c in enumerate(certs, 1)) +
+    return ((HDR_FAST if any(c[8] for c in certs) else HDR) + ''.join(lemma_text(i, c) for i, c in enumerate(certs, 1)) +
             'Definition ALL := (%s).\nPrint Assumptions ALL.\n' % ', '.join(f'nh_{i}' for i in range(1, len(certs) + 1)))
 
 

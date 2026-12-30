@@ -4,6 +4,16 @@ Machines of the BB(7) holdout list that halt: `halters.tsv`, 6,009 machines: eve
 main scan (all 127 batches, at most 2^30 steps) plus 20 halters from a random sample of the list simulated before
 the scan (table generated on 2026-12-02).
 
+**Not in these tables.** The 223,072 halters found by accelerated simulation (1.28 * 10^10 to 3.43 * 10^14 steps) are in
+[certs/accel/](../certs/README.md#accelerated-checker-certificates-certsaccel) (shards `hNNN`), together with their step
+counts. They are proven to halt with another checker, `coq/framework/BlockSim72.v`.
+
+Nor are 1,209 of the 1,211 halters found by ctpoyo (shards `h950`, `h951` and [coq/special/](../coq/special/README.md)); the other two are in
+`halters_ctpoyo.tsv` (`tm steps`).
+
+`halters_children.tsv` (`tm steps`, 1,406 machines) is different: its machines are **not holdouts** but children of halters (docs/method.md
+2h) that halt within 2^34 steps. The other halting children are in `certs/accel/`.
+
 **Coq proofs.** Every machine of the four tables (`halters.tsv`, `halters_ext.tsv`, `halters_sweep.tsv`,
 `halters_gpulin34.tsv`; 51,476 machines) has a Coq proof that it halts: a lemma `halts (TM_from_str "<tm>") c0` proven with `bp_HALT_spec` of
 `coq/framework/BPHalt.v` (no axiom at all), from the certificates in `certs/halt/` (see the top-level README and
@@ -13,7 +23,7 @@ are compiled by the `verify` workflow; the 21,151 lemmas of `halters_gpulin34.ts
 repository layout, no failure).
 The Coq claim is only that the machine halts; the step count and the other columns below come from the simulators,
 and `scripts/check_sources.py` checks that `certs/halt/` lists exactly the machines of these tables with the same
-step counts.
+step counts. The same holds for `halters_children.tsv` and `halters_ctpoyo.tsv`.
 
 Before the Coq proofs, these tables were checked by simulation only. The evidence is that independent simulators
 agree on the exact step count:
@@ -104,9 +114,14 @@ holdout list that is neither proven non-halting here (bitpack and bouncer proofs
 | `canon` | tree-normal form, computed by `tools/hcanon.c` (equal to `tm` for every row) |
 | `claimed_steps` | step count of the sweep (macro mode) |
 | `step_check` | `ok`: the naive re-run halts at exactly `claimed_steps` (only such rows are listed) |
+| `sigma` | number of 1s on the tape when the undefined transition is reached |
+| `sigma_1RZ` | score if that transition is completed as `1RZ` (writes a 1): `sigma` + 1 if the symbol read is 0, else `sigma` |
 
-The columns `sigma`, `span`, `halt_tr` and `usedkey` of the other tables are not given: they need one more full
-simulation of every machine (`tools/hcanon.c MAXSTEPS < tms` prints them).
+`sigma` and `sigma_1RZ` were added on 2026-12-26 for this table and `halters_gpulin34.tsv`, computed with an accelerated
+simulator (run-length encoded tape); its step count equals `steps` for all 39,626 machines. A plain step-by-step simulation gave the same steps and
+`sigma` for 30 random machines and the four largest scores of each table. The largest is 174,807,640 (`sigma_1RZ`), for
+`1RB0RF_1LC0LE_1RD1LB_1RA1RD_1LG0RD_1LC1RA_---0LB`, which halts after 9,818,060,423 steps. The columns `span`, `halt_tr` and
+`usedkey` of the other tables are not given (`tools/hcanon.c MAXSTEPS < tms` prints them).
 
 ## Second gpulin pass to 2^34 steps: `halters_gpulin34.tsv`
 

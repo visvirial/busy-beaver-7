@@ -25,4 +25,5 @@ On 410 machines drawn at random from the three stages of `certs/bouncers/`, `bou
 accepted all 308. Their proofs took 544 s in total; the estimate for the checker used by `certs/bouncers/` is 13,146 s.
 Weighted by that estimate, the share of the work covered is 94% in stage 1, 85% in stage 2 and 67% in stage 3. The other
 machines mostly have walls whose pattern does not compress into runs of equal blocks (`CAP` in the log). No proof counted
-in this repository uses these checkers so far.
+in this repository uses `BlockBouncer72.v` so far. The proofs of `certs/accel/` use `BlockSim72.v`; their files are
+rendered by `scripts/gen_accel.py`, not by `render.py`.

@@ -23,12 +23,14 @@ usage: scripts/gen_ctl.py [--root R] render [--out DIR] [FILE ...]
 Certificate line (one machine per line, gzip-compressed per shard; the decider parameters exactly as
 `main.cpp to_coq` of ccz181078/TM prints them inside `solve_cert (...)`, with the limits maxT/maxS possibly raised):
     <tm> <constructor> <n> <n> ...
-where <constructor> is a constructor of busycoq's DeciderParameter (CTL.v) with only N arguments:
+where <constructor> is a constructor of busycoq's DeciderParameter (CTL.v) with only N arguments, or NG, whose last
+argument is a bool:
     CPS_LRU_FAR maxT maxS bsz bmaxT len1 len2 len3 LRU_n
     RWL_mod_FAR maxT maxS bsz bmaxT mnc mod len1 len2
     CPS_LRU     simT maxT maxS bsz bmaxT len1 len2 len3 LRU_n
     RWL_mod     simT maxT maxS bsz bmaxT mnc mod len1 len2
     RNGS_mod_QSym_FAR  maxT maxS len1 len2 LRU_n mnc mod NG_n len_h bs_n
+    NG          simT maxT maxS NG_n len1 len2 LRU_n asth       (n-gram CPS with history; asth = true or false)
 Every line becomes exactly one lemma (i = position in the file, from 1):
 
     Lemma nh_<i>: ~halts (TM_from_str "<tm>") c0.
@@ -75,8 +77,8 @@ EST_FILE = 2.5                         # loading CTL72 and its dependencies
 # CTL lemmas (simT > 0) 0.01 - 0.5 s; loading CTL72 2.5 s per file)
 # RNGS_mod_QSym_FAR (stage C): test compiles of 81 lemmas at maxT 2e6 took 17 s on average (0.2 - 263 s), so
 # 1e-5 s per unit of maxT (~21 s per lemma, files of about 5 lemmas).
-EST_BASE = {'CPS_LRU_FAR': 1.1, 'RWL_mod_FAR': 1.1, 'CPS_LRU': 0.05, 'RWL_mod': 0.1, 'RNGS_mod_QSym_FAR': 1.1}
-EST_T = {'CPS_LRU_FAR': 1e-6, 'RWL_mod_FAR': 1e-6, 'CPS_LRU': 1e-6, 'RWL_mod': 1e-6, 'RNGS_mod_QSym_FAR': 1e-5}
+EST_BASE = {'CPS_LRU_FAR': 1.1, 'RWL_mod_FAR': 1.1, 'CPS_LRU': 0.05, 'RWL_mod': 0.1, 'RNGS_mod_QSym_FAR': 1.1, 'NG': 0.5}
+EST_T = {'CPS_LRU_FAR': 1e-6, 'RWL_mod_FAR': 1e-6, 'CPS_LRU': 1e-6, 'RWL_mod': 1e-6, 'RNGS_mod_QSym_FAR': 1e-5, 'NG': 0.0}
 # per-stage override of EST_T. Stage B (FAR, decider maxT 1e6, certificates maxT 2e6) needs far more Qed work per
 # unit of maxT than stage A: its Coq check measured 24.8 s per lemma on average (86,366 lemmas, max 242 s; retries
 # at maxT 2e7 119 s), and a file of 40 such lemmas needed 2.7 GB of RAM. 1.2e-5 s per unit of maxT gives ~25 s per
@@ -86,14 +88,16 @@ EST_T = {'CPS_LRU_FAR': 1e-6, 'RWL_mod_FAR': 1e-6, 'CPS_LRU': 1e-6, 'RWL_mod': 1
 # 1,440 s), so 4e-6 s per unit of maxT (~9 s per lemma): files of at most 13 lemmas, median about 110 s.
 # Stage D (RNGS_mod_QSym_FAR only, same limits): 27.8 s per lemma on average at maxT 2e6 (76,635 lemmas, max 215 s),
 # 97 s at 2e7 (max 621 s) and 811 s at 2e8 (max 1,293 s), so 1.3e-5 s per unit of maxT: files of at most 5 lemmas.
+# Stage J: 98 RWL_mod_FAR lemmas at maxT 2e6 took 9 s on average (max 23 s), so 4e-6 s per unit of maxT.
+# NG (stage I): 532 lemmas took 0.2 to 1.1 s, whatever the limits are.
 EST_T_STAGE = {'b': {'CPS_LRU_FAR': 1.2e-5, 'RWL_mod_FAR': 1.2e-5}, 'c': {'RNGS_mod_QSym_FAR': 4e-6},
-               'd': {'RNGS_mod_QSym_FAR': 1.3e-5}}
-ARITY = {'CPS_LRU_FAR': 8, 'RWL_mod_FAR': 8, 'CPS_LRU': 9, 'RWL_mod': 9, 'RNGS_mod_QSym_FAR': 10}
-MAXT_POS = {'CPS_LRU_FAR': 0, 'RWL_mod_FAR': 0, 'CPS_LRU': 1, 'RWL_mod': 1, 'RNGS_mod_QSym_FAR': 0}   # index of maxT among the numbers
+               'd': {'RNGS_mod_QSym_FAR': 1.3e-5}, 'j': {'RWL_mod_FAR': 4e-6}}
+ARITY = {'CPS_LRU_FAR': 8, 'RWL_mod_FAR': 8, 'CPS_LRU': 9, 'RWL_mod': 9, 'RNGS_mod_QSym_FAR': 10, 'NG': 8}
+MAXT_POS = {'CPS_LRU_FAR': 0, 'RWL_mod_FAR': 0, 'CPS_LRU': 1, 'RWL_mod': 1, 'RNGS_mod_QSym_FAR': 0, 'NG': 1}   # index of maxT among the numbers
 
 SHARDRE = re.compile(r'^[a-z]\d{3}$')
 TMRE = r'(?:[01][LR][A-G]|---){2}(?:_(?:[01][LR][A-G]|---){2}){6}'
-CERTRE = re.compile(r'^(' + TMRE + r') (' + '|'.join(ARITY) + r')((?: (?:0|[1-9]\d{0,17}))+)$')
+CERTRE = re.compile(r'^(' + TMRE + r') (' + '|'.join(ARITY) + r')((?: (?:0|[1-9]\d{0,17}))+(?: (?:true|false))?)$')
 DIRNAME = os.path.join('certs', 'ctl')
 MANIFEST = os.path.join(DIRNAME, 'files.tsv')
 MHEADER = 'file\tlemmas\test_ms\tsha256\n'
@@ -120,6 +124,12 @@ From BusyCoq Require Import CTLIter72.
 """
 PROOF_CPS = ("Proof. rewrite halts_halts'. apply (decide_nonhalt_cps_spec _ (%s)). "
              "vm_cast_no_check (eq_refl true). Time Qed.")
+
+
+def args_ok(ctor, args):
+    """whether args (list of str) has the right length, and a bool exactly where ctor takes one (the last argument of NG)"""
+    return len(args) == ARITY[ctor] and all((x in ('true', 'false')) == (ctor == 'NG' and i == ARITY['NG'] - 1)
+                                            for i, x in enumerate(args))
 
 
 def stage(shard):
@@ -181,8 +191,8 @@ def read_shard(root, shard, bad):
         if not m:
             bad.append('%s/%s.certs.gz:%d: malformed certificate line' % (DIRNAME, shard, ln)); continue
         nums = m.group(3).strip()
-        if len(nums.split()) != ARITY[m.group(2)]:
-            bad.append('%s/%s.certs.gz:%d: %s takes %d numbers' % (DIRNAME, shard, ln, m.group(2), ARITY[m.group(2)]))
+        if not args_ok(m.group(2), nums.split()):
+            bad.append('%s/%s.certs.gz:%d: %s takes %d arguments' % (DIRNAME, shard, ln, m.group(2), ARITY[m.group(2)]))
             continue
         out.append((m.group(1), m.group(2), nums))
     return out

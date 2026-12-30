@@ -1,0 +1,5 @@
+n-gram CPS ngram_length 2 history_length 2
+n-gram CPS ngram_length 3 history_length 2
+n-gram CPS ngram_length 6 history_length 3
+n-gram CPS ngram_length 8 history_length 2
+n-gram CPS ngram_length 8 history_length 3

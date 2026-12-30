@@ -292,6 +292,15 @@ inside Coq (`vm_compute`), and `decide_nonhalt_spec` states that `true` implies 
   chunk with leftovers of the earlier stage is present); every machine of stages B-D is in the C2 list, in no other
   stage, not decided by C2 and without any other certificate or halters row; and the certificates of every stage are
   exactly the machines whose lemma compiled.
+- **Stage E** (`certs/rrba/eNNN`; `rrba-rs`, the same binary; `docs/rrba_stageE_configs.tsv`): the cascade
+  `V2` -> `V8` -> `V4` -> `V3` -> `V6` -> `V5` (`maxT` 3,000 to 30,000, `k` up to 7, 60 s CPU per configuration) on the
+  8,870,535 holdouts open on 2026-12-23: 168,005 DECIDED, 168,005 proven (28,653 `V2`, 3,589 `V4`, 3,880 `V3`, 124,822 `V6`, 7,061 `V5`).
+  The lemmas were compiled on rented hosts (Coq 8.20.1, busycoq `d7ff927`, `rbatch.py`).
+- **Faster certificates for stage E.** These lemmas are expensive because `maxT` is large: busycoq's loop search compares
+  every rule with every earlier one, so its cost grows with the square of `maxT`. Two changes reduce it. `RRBAFast72.v`
+  proves the same theorems for a faster search (coq/framework/README.md), and each certificate has a `maxT` close to the
+  smallest one that still decides the machine. A smaller `maxT` can only make `Qed` fail. The lemma lines of the 165,516 machines proven on the rented hosts were compiled once more with `RRBAFast72.v` and the smaller `maxT` before publication: 10,952 files,
+no failure, 1,310 core-hours of coqc wall time, at most 3.0 GB of RAM per coqc process. The other 2,489 machines (checked later on a local host) were compiled only with `RRBAFast72.v`.
 
 ## 2d. Halting sweep (simulation; the Coq proofs of these halters are in 2e)
 
@@ -367,16 +376,31 @@ Every machine of the four halter tables (`halters/halters.tsv`, `halters_ext.tsv
 A halter that stops at an undefined transition `---` stands, in tree normal form, for all machines that fill it.
 With one `---` the only child is the halting machine itself (`---` -> `1RZ`); with two or more, filling the halting
 transition (2 writes x 2 moves x 7 states = 28 children, all states being used) leaves machines that can still halt at
-another `---` or run forever. They are not in the 12,662,080-machine holdout list. Two sets of parents were
-enumerated (2026-12-21):
+another `---` or run forever. They are not in the 12,662,080-machine holdout list. Five sets of parents were enumerated (December 2026). Every decided child
+is proven in Coq here:
 
-- the 2,155 of the 223,072 halters found beyond 10^10 steps by an accelerated block simulator (`tools/blocksim/`; not
-  proven to halt here; list published outside the repository) that have more than one `---`: 60,340 children, plus 13,664
+| parents | children | run forever | halt | open | shards |
+|---|---|---|---|---|---|
+| 2,155 of the 223,072 halters of 2i | 74,004 | 57,449 | 11,208 | 5,347 | CTL `e000` ... `e015`, `f000`; accel `h900` ..., `n100` |
+| 167 of `halters_gpulin34.tsv` | 5,348 | 3,822 | 825 | 701 | CTL `e016` ... `e019`, `f000`, `g000`; bitpack `k000`, `k001`; RRBA `f000`; accel `h900` ..., `h920`, `n920` |
+| 228 of `halters_sweep.tsv` | 7,728 | 6,167 | 1,198 | 363 | CTL `h000` ... `h002`; bitpack `k001`; RRBA `f000`, `g000`; bouncers `c2_90`; accel `h900` ... |
+| 173 of `halters.tsv` and `halters_ext.tsv` | 5,964 | 4,513 | 1,042 | 409 | CTL `j000`; accel `h930`, `h931`, `n930`, `n931` |
+| 16 of the halters of ctpoyo (2j) | 672 | 543 | 90 | 39 | CTL `j001`; accel `h935`, `n935` |
+| total | 93,716 | 72,494 | 14,363 | 6,859 | |
+
+The table `halters/halters_children.tsv` has 1,406 halting children of the 167 and the 228 parents, all with at most 2^34 steps
+(`bp_HALT_spec`); the other halting children (12,957) are in `certs/accel/`.
+
+The first two sets were enumerated on 2026-12-21:
+
+- the 2,155 of the 223,072 halters found beyond 10^10 steps by an accelerated block simulator (`tools/blocksim/`;
+  proven to halt in `certs/accel/`, see 2i) that have more than one `---`: 60,340 children, plus 13,664
   grandchildren of the 488 children halters that still had two `---`;
 - the 167 halters of `halters/halters_gpulin34.tsv` with two or three `---` (their halting transition and step count
   agree with that table): 4,676 children, plus 336 grandchildren of 12 children halters with two `---`.
 
-After the second generation no halter has more than one `---`, so the enumeration is complete. Each generation was
+The second generation left no known halter with more than one `---`; children that halted only in a later pass added 336
+machines (see the end of this section). Each generation was
 run through the 19 configurations of CTL stage A (`docs/ctl_stageE_configs.txt`) in chunks of 200 (first generation)
 or 50 machines (second generation), numbered `c0000` ... `c0120`, `c0130` ... `c0157`, `c0160` ... `c0183` and
 `c0190` ... `c0196` in this order; 59,453 children were decided and every lemma compiled (472 after raising `maxT`
@@ -388,7 +412,71 @@ The block simulator also classified 107 children as translated cyclers. `tools/l
 1.43 * 10^10); `tools/certcheck.c` confirms all 7 and `tools/tcplan.c` gives `T_min` for each. They are the bitpack
 shard `k000` (`make_certs.py --add`). For the other 100 it reports `UNKNOWN`: no period is detected within 2^34 steps,
 which does not say when the period starts. The block simulator detects them between 3.7 * 10^10 and 2.7 * 10^13 steps
-(median 6.4 * 10^11). They are not proven here.
+(median 6.4 * 10^11). All 100 are proven with the accelerated checker (2i), in the shard `n100` of `certs/accel/`.
+
+**Later passes on the open children** (2026-12-24/25). After stage E and the block simulator, 1,024 children of the
+`halters_gpulin34` halters and 6,769 children of the accelerated halters were open.
+
+- CTL stage F: Andrew Ducharme ran the configurations of stages B, C, D and E on both lists. Those of stages B-D
+  (`docs/ctl_stageF_configs.txt`) decided 82 of the first and 1,422 of the second list, those of stage E none. All
+  1,504 lemmas compiled: 1,486 with the printed certificate, 17 with `maxT` and `maxS` raised tenfold. The remaining
+  one failed there too and is proven with `RNGS_mod` `NG_n` 2, `bs_n` 1 (`coq_pass` `r`).
+- RRBA stage F (`docs/rrba_stageF_configs.tsv`: `RL`, `RA`, `RB`, `RC4` and the six configurations of stage E) decided
+  19 of the 1,024 machines (chunk `k0000`) and 0 of the 5,347 children of the accelerated halters that CTL stage F left (chunk
+  `k0002`). Chunk `k0001` holds the 383 machines still open in a third enumeration, the children of the 228 halters of
+  `halters/halters_sweep.tsv` with two or three `---`; 11 were decided. The earlier results of that enumeration are CTL stage H, RRBA stage G, the bouncer shard `c2_90`
+  and the halters below. All 30 lemmas compiled.
+- Second gpulin pass (`MAXSTEPS` = 2^34) on the 6,642 machines still open in the three enumerations: 268 halters, 5
+  translated cyclers and 5 cyclers. `tools/plainsim.c` confirmed all halting steps (1.04 * 10^10 to 1.64 * 10^10), and
+  `tools/certcheck.c` and `tools/linref3.c` the other 10, which are the bitpack shard `k001`. All 268 halters are children of
+  `halters_gpulin34` halters.
+- CTL stage G: 12 of the 268 halters have a second `---`. Of their 336 children, the configurations of stages A-D
+  (`docs/ctl_stageG_configs.txt`, chunk `c0000`) decided 176, 69 halt within 2^34 steps and 91 are open. The children
+  have one `---` each, so they have no children of their own.
+- A deeper run of the block simulator on the open children of the 167 `halters_gpulin34` halters found 33 more halters (`h920`)
+  and 11 cyclers (`n920`).
+
+**The 228 halters of `halters_sweep.tsv`** with two or three `---` have 6,384 children and 1,344 grandchildren. CTL stage H
+(`docs/ctl_stageH_configs.txt`) decided 6,134, `bouncer7` 5 (shard `c2_90`), RRBA stage G 8, RRBA stage F 11 and the second
+gpulin pass 9. 1,069 halt within 10^10 steps and 129 later.
+
+**The 173 halters of `halters.tsv` and `halters_ext.tsv`** with more than one `---` had been missed; Andrew Ducharme noticed it on
+2026-12-28. They were enumerated together with 16 halters of ctpoyo (2j): 5,292 children and 1,344 grandchildren of the 48 halting
+children that still had two `---`. No halter among the grandchildren has a second `---`. CTL stage J (`docs/ctl_stageJ_configs.txt`:
+the configurations of stages A-D) decided 5,017: chunks `c0000` (stage A) and `c0001` (stages B-D) for the 173 halters, `c0010` and `c0011`
+for the 16. The block simulator decided 1,132 halters and 39 machines that never halt, all proven with the accelerated checker. The ten RRBA
+configurations of stage F and `bouncer7` (10^10 steps) decided none of the machines that were left.
+
+A child follows its parent up to the parent's halting step, but this does not rule out RRBA: `maxT` limits the number of
+rules that are built, not the number of machine steps, and one rule can cover any number of steps.
+
+## 2i. Machines decided by accelerated simulation (`certs/accel/`)
+
+- **Search**: `tools/blocksim/` simulates a machine on a run-length encoded tape. Crossing a run of equal blocks costs one
+  operation, however long the run is, so many machines can be followed far beyond 10^10 steps. On the open holdouts it
+  found 223,072 halters (1.28 * 10^10 to 3.43 * 10^14 steps), 1,244 translated cyclers and 16 cyclers. Every halter was run
+  again on other block grids (one of them step by step instead), with the same step count (tools/blocksim/README.md).
+- **Coq**: `accel tm p K N` of `coq/framework/BlockSim72.v` is a simulator of the same kind, written in Coq, and
+  `accel_halts` / `accel_nonhalts` state that its answers `Some true` / `Some false` are correct. A proof therefore costs
+  as many operations as the search needed, not one per machine step: the halter with the most steps (3.43 * 10^14) takes about 23 s.
+- **Axioms**: none (`Closed under the global context`, checked for the theorems in CI and for every file by
+  `scripts/check_log.py`).
+- **Certificates**: block size `p`, window limit `K` (100,000 for all holdouts but one, which needs 300,000; 100,000 to 400,000 in the shards `h9NN` and `n9NN`) and operation
+  limit `N` (the operations the search counted, plus 16). All are hints. The step count of a halter is in the certificate
+  for information; it is not part of the claim.
+- **Validation**: all 224,432 lemmas (with the 100 children of 2h) compiled before publication, without a failure. Negative controls (a much too small `N`)
+  fail at `Qed`.
+
+## 2j. Results of others on the open holdouts
+
+- **ctpoyo** (Discord, #bb7, 2026-12-26) searched 100,000 open holdouts for halters and published 1,211, with step counts. An
+  independent simulation gave the same step counts for all of them. 1,205 are proven with the accelerated checker (`h950`, `h951`;
+  1.74 * 10^10 to 6.41 * 10^15 steps, `K` = 200,000), 2 with `bp_HALT_spec` (`halters/halters_ctpoyo.tsv`) and 4 with dedicated proofs
+  ([coq/special/README.md](../coq/special/README.md)).
+- **dfgih and Claude Sonnet 5.6** (Discord, #bb7, 2026-12-27) decided 519 open holdouts as non-halting with n-gram CPS deciders. Their `ngram_length` and
+  `history_length` are the arguments `NG_n` and `len1` of the constructor `NG` of `CTL.v`. The certificates are
+  `NG 0 3000000 3000000 <ngram_length> <history_length> 0 0 true`: CTL stage I (`i000`; `docs/ctl_stageI_configs.txt` lists the
+  settings used). All 519 lemmas compiled, about 0.4 s each.
 
 ## 2f. Coverage of the holdout list
 
@@ -409,7 +497,14 @@ The families are disjoint (`scripts/check_sources.py`), and each later run took 
  -     21,151  halters of the second gpulin pass (2g; proven to halt in 2e)
  = 10,602,231
  -  1,507,380  RRBA machines of stages B-D (2c'; on what stage A, resp. C2 and stage C, left in their chunks)
- =  9,094,851  holdouts neither proven non-halting here nor listed as halters
+ =  9,094,851
+ -    223,072  halters found by accelerated simulation (2i)
+ -      1,260  translated cyclers and cyclers found by accelerated simulation (2i)
+ -    168,005  RRBA machines of stage E (2c')
+ =  8,702,514
+ -      1,211  halters found by ctpoyo (2j)
+ -        519  CTL machines of stage I (2j)
+ =  8,700,784  open holdouts
 ```
 
 ## 3. Verification chain
@@ -441,12 +536,15 @@ The families are disjoint (`scripts/check_sources.py`), and each later run took 
 3e. **Halting proofs**: halter tables -> `scripts/gen_halt.py certs` writes `certs/halt/` (exactly the machines of
    the tables, `check` enforces it) -> `scripts/gen_halt.py` renders the proof files, checked against the manifest ->
    `scripts/build.sh` and the `verify` workflow compile them as in 3a (no assumption allowed).
+3f. **Accelerated simulation**: `tools/blocksim/` output -> `scripts/gen_accel.py certs` writes `certs/accel/` ->
+   `scripts/gen_accel.py` renders the proof files, checked against the manifest -> `scripts/build.sh` and the `verify`
+   workflow compile them as in 3a (no assumption allowed).
 4. **Audit** (`scripts/check_sources.py`, and before the commit a comparison of the compiled lemmas with the
    final result list): every `TC`/`CYCLER` machine of the scan has exactly one lemma, every lemma is about a
    machine of the scan with the right kind, no source was altered.
 
-Only steps 3a and 3b (from the certificates on) matter for the non-halting claims of this repository; steps 1-3 explain where the machines and
-the hints come from. The halting claims rely on step 3e (Coq); steps 2 and 3d (simulation) give their step counts, which
+Only the Coq parts of steps 3a, 3b, 3c and 3f (from the certificates on) matter for the non-halting claims of this repository; steps 1-3 explain where the machines and
+the hints come from. The halting claims rely on steps 3e and 3f (Coq); steps 2 and 3d (simulation) give their step counts, which
 are not part of the Coq claim. (Until December 2026 step 3 was a
 `TC.v` run on the compute hosts, `tcplan` -> `tools/gen_coq.py` -> `coqc`, and only machines proven there were
 exported; that run proved 105,985 machines before it was replaced.)

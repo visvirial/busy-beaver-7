@@ -10,8 +10,10 @@ This directory has these parts (the CTL and RRBA deciders have their own section
 3. `BouncersVM.v`, `BouncersVM72.v`, `BouncersVMT72.v`, `BouncersT72I.v`: the **bouncer checker** that the bouncer
    proof files use (rendered from `certs/bouncers/`), and `ChunkRun.v`, `BouncersPF.v`: the same checker with a
    faster, chunked n0 prefix (for certificates that carry its parameters);
-4. `BlockSim72.v`, `BlockBouncer72.v`: **accelerated checkers** on a run-length encoded tape. No proof file uses them
-   yet.
+4. `BlockSim72.v`, `BlockBouncer72.v`: **accelerated checkers** on a run-length encoded tape. The proof files
+   rendered from `certs/accel/` use `BlockSim72.v`; no proof file uses `BlockBouncer72.v` yet.
+5. `SubstHalt72.v`: finite windows checked by computation, induction for word substitution rules, and a simulator with binary
+   exponents, for the dedicated proofs of `coq/special/` (see its README).
 
 ## 7-state instance of busycoq
 
@@ -357,6 +359,24 @@ allowlist, `PrimInt63.*`, the `PArray` primitives and their specification axioms
 arrays like `CTL.v`; `scripts/check_log.py` checks RRBA files against `CTL_ALLOWED`, and CI checks the two theorems
 themselves with `scripts/ci/check_assumptions.sh`). No classical or extensionality
 axiom, no `inj_pair2`.
+
+### Faster loop search (`RRBAFast72.v`)
+
+```coq
+rrba72_fast1_correct, rrba72_fast2_correct : (the same arguments as rrba72_loop1_correct, rrba72_loop2_correct)
+```
+
+`decide_loop2` simulates the machine with memoized rules (`run0`), searches the rule list for loops (`find_all_loop1`,
+`find_loop2`) and checks what it found. busycoq's soundness proof uses nothing about the search: a wrong loop only makes
+the check fail. `RRBAFast72.v` therefore proves the theorem for an arbitrary search function (`decide_with_spec`) and
+uses a faster one (`fsearch`): busycoq's search recomputes and compares the lengths of eight lists for every pair of a
+rule and a period, `fsearch` compares precomputed 63-bit integers (a key of the states and directions, linear hashes of
+the lengths and of the links to other rules). The assumptions are within the same allowlist.
+
+The certificates that use it (ninth field `fast` in `certs/rrba/`) also have a smaller `maxT`: the smallest value of a
+grid of ratio 1.08 that still decides the machine (at least 6,000 for the configurations `V5` and `V6`). On the
+reference machine the two changes together reduced the Qed time of 12 sampled stage-E lemmas from 37-307 s to 0.6-45 s:
+15 to 310 times faster for configuration `V2` (6 lemmas), 3 to 9 times for `V6` (5), 1.8 times for `V5` (1).
 
 ## Accelerated checkers (`BlockSim72.v`, `BlockBouncer72.v`)
 

@@ -6,7 +6,7 @@ busycoq, `coq/framework/` and the proof files. The proof files themselves are re
 and `scripts/gen_bouncers.py`. The bouncer decider (`bouncer7`, the source of `certs/bouncers/`), its prefilter and
 the scripts of the bouncer run are in [bouncers/](bouncers/README.md); the Coq claim does not depend on them either.
 The accelerated block simulator (halting search beyond 10^10 steps) is in [blocksim/](blocksim/README.md); its results
-are not proofs, and unlike the files below it is a cleaned-up version of the program that was run.
+are not proofs (those are in `certs/accel/`), and unlike the files below it is a cleaned-up version of the program that was run.
 Hints and proof files for the accelerated Coq checkers `BlockSim72.v` and `BlockBouncer72.v` are made by
 [accelcoq/](accelcoq/README.md).
 

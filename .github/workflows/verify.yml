@@ -3,10 +3,10 @@
 # A proof file is verified once per verification key (scripts/ci/ledger.py: sha256 over the .v, the framework
 # files it depends on, the pinned busycoq commit and the Coq version). Verified keys are kept in a ledger, stored both
 # in the Actions cache and on the branch ci-verified (verified/ledger.tsv, verified/summary.md); main is never written.
-# Proof files are the committed coq/proofs/**/*.v (bitpack checker) and the bouncer, CTL, RRBA and halt files
-# bouncers/<shard>/<file>, ctl/<shard>/<file>, rrba/<shard>/<file> and halt/<table>/<file>, which are not committed:
-# scripts/build.sh renders them from certs/bouncers/, certs/ctl/, certs/rrba/ and certs/halt/ with
-# scripts/gen_bouncers.py, gen_ctl.py, gen_rrba.py and gen_halt.py and refuses any rendering whose sha256 differs from
+# Proof files are the committed coq/proofs/**/*.v (bitpack checker) and the bouncer, CTL, RRBA, halt and accel files
+# bouncers/<shard>/<file>, ctl/<shard>/<file>, rrba/<shard>/<file>, halt/<table>/<file> and accel/<shard>/<file>, which
+# are not committed: scripts/build.sh renders them from certs/bouncers/, certs/ctl/, certs/rrba/, certs/halt/ and
+# certs/accel/ with scripts/gen_bouncers.py, gen_ctl.py, gen_rrba.py, gen_halt.py and gen_accel.py and refuses any rendering whose sha256 differs from
 # the manifest (certs/<family>/files.tsv; the key covers that sha256).
 # A family is picked up as soon as its manifest exists (scripts/ci/ledger.py keys).
 #   plan    pending = all proof files minus the ledger, bin-packed into <= 200 jobs of 2 h to 5 h estimated each
@@ -145,7 +145,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: _build/lib
-          key: lib-${{ steps.coq.outputs.slug }}-${{ steps.coq.outputs.busycoq }}-${{ hashFiles('coq/framework/*.v', 'tools/gen_chunk.py', 'scripts/build.sh') }}
+          key: lib-${{ steps.coq.outputs.slug }}-${{ steps.coq.outputs.busycoq }}-${{ hashFiles('coq/framework/*.v', 'coq/special/*.v', 'tools/gen_chunk.py', 'scripts/build.sh') }}
 
       - name: Build busycoq dependencies and the framework
         run: scripts/build.sh -j 4 --reuse-lib --framework-only

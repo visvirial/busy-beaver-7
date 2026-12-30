@@ -80,7 +80,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: _build/lib
-          key: lib-${{ steps.coq.outputs.slug }}-${{ steps.coq.outputs.busycoq }}-${{ hashFiles('coq/framework/*.v', 'tools/gen_chunk.py', 'scripts/build.sh') }}
+          key: lib-${{ steps.coq.outputs.slug }}-${{ steps.coq.outputs.busycoq }}-${{ hashFiles('coq/framework/*.v', 'coq/special/*.v', 'tools/gen_chunk.py', 'scripts/build.sh') }}
 
       - name: Build busycoq dependencies and the framework
         run: scripts/build.sh -j 4 --reuse-lib --framework-only

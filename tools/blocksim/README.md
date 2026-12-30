@@ -1,10 +1,10 @@
 # Accelerated block simulator
 
 `blocksim.cpp` searches for halters far beyond the 10^10 steps of the plain sweep. It produced the 223,072 halters
-(1.28 \* 10^10 to 3.43 \* 10^14 steps) and the 1,244 translated cyclers that the holdout counts outside this repository
-subtract. **Its results are simulation results, not proofs**: nothing it reports is counted as proven here, and the Coq
-claim does not depend on it. `HALT`, `TC` and `CYC` rows can be turned into Coq proofs with
-[tools/accelcoq/](../accelcoq/README.md).
+(1.28 \* 10^10 to 3.43 \* 10^14 steps) and the 1,244 translated cyclers of `certs/accel/`; the version here also found the 16 cyclers
+there. **Its results are simulation results, not proofs.** The proofs of these machines are checked by Coq
+(`coq/framework/BlockSim72.v`) and do not depend on this program. New `HALT`, `TC` and `CYC` rows can be turned into Coq
+proofs with [tools/accelcoq/](../accelcoq/README.md).
 
 ## Build and run
 
@@ -53,5 +53,6 @@ same code: for an independent check use `tools/plainsim.c`, which is practical u
 
 The run of 2026-12-20 used an earlier version of this program with a separate verification program. That version stopped
 a window after 400,000 steps and reported it as a loop, which proves nothing; the 28,588 machines concerned were put back
-on the holdout list and are not among the 1,244 translated cyclers. Halters were not affected, because the cut-off never
+on the holdout list and are not among the 1,244 translated cyclers. The version here found that 16 of them are cyclers
+(proven in `certs/accel/`). Halters were not affected, because the cut-off never
 reports `HALT`. The version here detects cycles inside a window exactly instead (Brent's algorithm).
