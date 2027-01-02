@@ -220,7 +220,7 @@ stages B-D has a stage-A, stage-3 (or any other C2-decided), TC/CYCLER, bouncer 
 Together: 11,491,770 machines in the C2 list - 76,412 of stage 3 = 11,415,358, - 770,762 RRBA machines of stage A =
 10,644,596; minus the 21,214 `TC`/`CYCLER` machines and 21,151 halters of the second gpulin pass = 10,602,231,
 - 1,507,380 RRBA machines of stages B-D = 9,094,851, - 224,332 machines of the accelerated simulator (`certs/accel/`)
-- 168,005 RRBA machines of stage E, - 1,211 halters found by ctpoyo and 519 CTL machines of stage I = 8,700,784 open holdouts.
+- 168,005 RRBA machines of stage E, - 1,211 halters found by ctpoyo, 519 CTL machines of stage I and 1 halter found by calr3 = 8,700,783 open holdouts.
 
 `certs/rrba/<shard>.certs.gz` (gzip-compressed text, sorted by machine) hold one line per machine proven by busycoq's
 RRBA deciders (`RRBA.v`, by ccz181078; 7-state instance `coq/framework/RRBA72.v`). The RRBA run applies the cascade
@@ -339,5 +339,6 @@ with the manifest, and requires that no machine has a certificate of another fam
 ## Dedicated proofs (`certs/special/`)
 
 `certs/special/index.tsv` has one row per machine with a hand-written proof in [coq/special/](../coq/special/README.md): `tm`, `claim` (`H`: halts),
-`module` and `theorem` of the proof, `uses` (framework files besides the common ones), `est_ms`, `steps` (from a separate program, not proven) and
+`module` and `theorem` of the proof, `proof` (`exact`: the theorem is the claim; `compute`: it has a premise `<computation> = true`, and the claim
+file carries out the computation), `uses` (framework files besides the common ones), `est_ms`, `steps` (from a separate program, not proven) and
 `source`. `scripts/gen_special.py` renders the claim file of each machine from this row; `certs/special/files.tsv` is the manifest.

@@ -492,6 +492,9 @@ rules that are built, not the number of machine steps, and one rule can cover an
   `history_length` are the arguments `NG_n` and `len1` of the constructor `NG` of `CTL.v`. The certificates are
   `NG 0 3000000 3000000 <ngram_length> <history_length> 0 0 true`: CTL stage I (`i000`; `docs/ctl_stageI_configs.txt` lists the
   settings used). All 519 lemmas compiled, about 0.4 s each.
+- **calr3** (Discord, #bb7, and [GitHub](https://github.com/calr3/busy-beaver-research), 2027-01-02) found that `1RB1RA_1RC1LB_1LD0LF_1LG0LE_---1LF_1LD0RC_0RA0LC`
+  halts, after about 10^957878 steps, and proved it in Lean 4. The Coq proof here is separate but follows the same rules
+  ([coq/special/README.md](../coq/special/README.md)).
 
 ## 2f. Coverage of the holdout list
 
@@ -519,7 +522,8 @@ The families are disjoint (`scripts/check_sources.py`), and each later run took 
  =  8,702,514
  -      1,211  halters found by ctpoyo (2j)
  -        519  CTL machines of stage I (2j)
- =  8,700,784  open holdouts
+ -          1  halter found by calr3 (2j)
+ =  8,700,783  open holdouts
 ```
 
 ## 3. Verification chain

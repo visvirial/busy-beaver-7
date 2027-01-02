@@ -10,7 +10,8 @@
 #     check_log.py, including two stage-1 bouncer certificates checked with the chunked-prefix checker (BouncersPF)
 #     and, once certs/ctl/, certs/rrba/ and certs/halt/ exist, CTL, RRBA and halting lemmas (two short halters and one
 #     longer one), and, once certs/bouncers/ has stage-3 (run C2) files, one stage-3 certificate, and two halting and two
-#     non-halting lemmas of the accelerated checker (certs/accel/), and the claims of all dedicated proofs (coq/special/)
+#     non-halting lemmas of the accelerated checker (certs/accel/), and the claims of the dedicated proofs (coq/special/)
+#     except those with a long computation
 #   - the bouncer decider tools (tools/bouncers/: bpf, certsim, bouncer7 with the pinned nightly Rust) built and run on
 #     a few machines of both stages of the bouncer run, against the rows and certificates of the run
 #   - the accelerated block simulator (tools/blocksim/) built and run on machines with known answers
@@ -93,7 +94,7 @@ jobs:
           [ -f _build/ci/ci_sample_rrba.v ] && files+=(_build/ci/ci_sample_rrba.v)   # only once certs/rrba/ exists
           [ -f _build/ci/ci_sample_halt.v ] && files+=(_build/ci/ci_sample_halt.v)   # only once certs/halt/ exists
           for f in _build/ci/ci_sample_accel.v _build/ci/ci_sample_accel_n.v; do [ -f "$f" ] && files+=("$f"); done   # certs/accel/
-          for f in $(awk '$1 != "file" {print $1}' certs/special/files.tsv); do files+=("_build/special/$f.v"); done   # all dedicated proofs
+          for f in $(awk '$1 != "file" && $3 <= 600000 {print $1}' certs/special/files.tsv); do files+=("_build/special/$f.v"); done   # the dedicated proofs, except long computations (left to verify.yml)
           scripts/build.sh -j 4 --reuse-lib --no-source-check --timeout 900 "${files[@]}"
           for f in "${files[@]}"; do case "$f" in _build/special/*) ;; *) grep -E 'Finished transaction' "_build/logs/_other/$(basename "$f" .v).log" ;; esac; done
 

@@ -66,7 +66,7 @@ one assumptions block, 'Closed under the global context' (no axiom at all is all
 Claim files of the dedicated proofs in coq/special/ (rendered by scripts/gen_special.py; recognized by a line
 From BusyCoq Require <module>.  without Import) consist of the leading comment, the three import lines, one lemma
     Lemma h_1: halts (TM_from_str "<7-state TM>") c0.        (or nh_1: ~halts ...)
-    Proof. exact <module>.<theorem>. Time Qed.
+    Proof. exact <module>.<theorem>. Time Qed.               (or apply <module>.<theorem>. vm_cast_no_check (eq_refl true).)
 and the two final lines. The module is not imported, so it cannot change the meaning of the statement. Their log must
 contain exactly one assumptions block, 'Closed under the global context', which covers the dedicated proof too.
 A 'halts' claim (without '~') is accepted only in these three kinds of files, and only with the proof lines above.
@@ -268,7 +268,7 @@ def special_source(lines, bad):
     if not m or x[0] != gen_special.IMPORT or x[2] != gen_special.SCOPE:
         bad.append('the file is not of the form of scripts/gen_special.py')
         return []
-    pf = gen_special.PROOF_RE.match(x[4])
+    pf = next((m2 for m2 in (p.match(x[4]) for p in gen_special.PROOF_RE.values()) if m2), None)
     name = 'h_1' if gen_special.LEMMA_RE['H'].match(x[3]) else 'nh_1' if gen_special.LEMMA_RE['N'].match(x[3]) else None
     if not name or not pf or pf.group(1) != m.group(1):
         bad.append('the lemma is not of the generated two-line form')

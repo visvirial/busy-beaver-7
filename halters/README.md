@@ -9,7 +9,7 @@ the scan (table generated on 2026-12-02).
 counts. They are proven to halt with another checker, `coq/framework/BlockSim72.v`.
 
 Nor are 1,209 of the 1,211 halters found by ctpoyo (shards `h950`, `h951` and [coq/special/](../coq/special/README.md)); the other two are in
-`halters_ctpoyo.tsv` (`tm steps`).
+`halters_ctpoyo.tsv` (`tm steps`). The halter found by calr3 is not in the tables either (`coq/special/H7271031.v`).
 
 `halters_children.tsv` (`tm steps`, 1,406 machines) is different: its machines are **not holdouts** but children of halters (docs/method.md
 2h) that halt within 2^34 steps. `halters_children2.tsv` (`tm steps`, 471 machines) has more of them, from the list of 26,217 children by Andrew
