@@ -12,7 +12,8 @@ Nor are 1,209 of the 1,211 halters found by ctpoyo (shards `h950`, `h951` and [c
 `halters_ctpoyo.tsv` (`tm steps`).
 
 `halters_children.tsv` (`tm steps`, 1,406 machines) is different: its machines are **not holdouts** but children of halters (docs/method.md
-2h) that halt within 2^34 steps. The other halting children are in `certs/accel/`.
+2h) that halt within 2^34 steps. `halters_children2.tsv` (`tm steps`, 471 machines) has more of them, from the list of 26,217 children by Andrew
+Ducharme; they halt after 1.00 * 10^10 to 2.10 * 10^11 steps. The other halting children are in `certs/accel/`.
 
 **Coq proofs.** Every machine of the four tables (`halters.tsv`, `halters_ext.tsv`, `halters_sweep.tsv`,
 `halters_gpulin34.tsv`; 51,476 machines) has a Coq proof that it halts: a lemma `halts (TM_from_str "<tm>") c0` proven with `bp_HALT_spec` of
@@ -23,7 +24,7 @@ are compiled by the `verify` workflow; the 21,151 lemmas of `halters_gpulin34.ts
 repository layout, no failure).
 The Coq claim is only that the machine halts; the step count and the other columns below come from the simulators,
 and `scripts/check_sources.py` checks that `certs/halt/` lists exactly the machines of these tables with the same
-step counts. The same holds for `halters_children.tsv` and `halters_ctpoyo.tsv`.
+step counts. The same holds for `halters_children.tsv`, `halters_children2.tsv` and `halters_ctpoyo.tsv`.
 
 Before the Coq proofs, these tables were checked by simulation only. The evidence is that independent simulators
 agree on the exact step count:

@@ -5,7 +5,7 @@ and the `tools/tcplan.c` budgets: one row per machine, all 233,138 `TC`/`CYCLER`
 `b000` ... `b126`, `r000`, `r001`), plus the 21,214 `TC`/`CYCLER` machines of the second gpulin pass (plan A, 2^34
 steps over the run-C2 input; shards `g000` ... `g021`, added with `make_certs.py --add`, see docs/method.md 2g), plus the 7
 translated cyclers among the children of halters (not holdouts; shard `k000`, `--add` with `tools/linref3.c` rows at
-2^34 steps, see docs/method.md 2h) and 10 more machines from the second gpulin pass over them (shard `k001`). Machines proven by the other
+2^34 steps, see docs/method.md 2h) and 10 more machines from the second gpulin pass over them (shard `k001`) and 147 among the 26,217 children listed by Andrew Ducharme (shard `k002`). Machines proven by the other
 checkers have their own directories, described below. The proof files in `coq/proofs/` are rendered from these rows by `scripts/gen_bitpack.py`, which also writes the `file` and
 `lemma` columns. Rows are sorted by file and lemma. (Until December 2026 a row was added only after the machine's
 `TC.v` lemma had been accepted on the compute hosts; see the git history up to commit `163e2d5`.)
@@ -118,7 +118,8 @@ parameters (`bouncer7 --pf`) and are proven with `verify_bouncer_pf72i_correct`.
 group without any proven machine has no file. No stage-3 machine has a stage-1 or stage-2 certificate, a CTL
 or RRBA certificate or a row in `halters/*.tsv`. Run C2
 decided 76,412 machines, and the lemma of every one of them compiled in its Coq pass: 76,412 machines
-in 90 files, rendered into 11,310 proof files.
+in 90 files, rendered into 11,310 proof files. Two more shards of the same form, `c2_90` (5 machines) and `c2_91` (27 machines), hold children of
+halters (docs/method.md 2h).
 
 ## CTL certificates (`certs/ctl/`)
 
@@ -229,7 +230,7 @@ numbered `10*NNN` ... `10*NNN+9`, and shards `bNNN` ... `eNNN` likewise those of
 stage has its own letter, cascade and chunk table). (These names live
 in `certs/rrba/` and are unrelated to the CTL shards of `certs/ctl/` or the main-scan shards of `certs/`.) Format
 (space-separated, the line of `dec.certs` that `run_shard.sh` wrote for the machine; unchanged in stages A to D, with a smaller `maxT` and the
-ninth field in stages E and F):
+ninth field in stages E, F and J):
 
 ```
 <tm> <config> <minb0> <minb1> <n_skip> <loop1> <k> <maxT> [fast]
@@ -238,13 +239,13 @@ ninth field in stages E and F):
 | field | meaning |
 |---|---|
 | `tm` | the machine, standard text format (7 groups, `---` = undefined transition) |
-| `config` | name of the deciding row of the cascade (`RL`, `RA`, `RB`, `RC4`; stage E: `V2` ... `V8`; stage F: all of these; stage G: `RL`, `RA`, `RB`, `RC4`); `docs/rrba_stage<STAGE>_configs.tsv` is the cascade of the stage (a copy of the run's `tools/rrba/configs.tsv`), and the six numbers must be that row's parameters (a `fast` line may have a smaller `maxT`) |
+| `config` | name of the deciding row of the cascade (`RL`, `RA`, `RB`, `RC4`; stage E: `V2` ... `V8`; stages F and J: all of these; stage G: `RL`, `RA`, `RB`, `RC4`); `docs/rrba_stage<STAGE>_configs.tsv` is the cascade of the stage (a copy of the run's `tools/rrba/configs.tsv`), and the six numbers must be that row's parameters (a `fast` line may have a smaller `maxT`) |
 | `minb0 minb1` | the pair `min_b` (thresholds of `find_all_loop1` in `RRBA.v`) |
 | `n_skip` | the number of `preprocess` passes of `find_loop2` |
 | `loop1` | `1`: `loop1_as_loop2 = true` (`decide_loop1_spec'`, `rrba72_loop1_correct`); `0`: `false` (`decide_loop2_spec'`, `rrba72_loop2_correct`) |
 | `k` | the bound `k` of `decide_loop2` |
 | `maxT` | the limit `maxT` of `decide_loop2` on the number of rules built (not of machine steps) |
-| `fast` | only in stages E and F: the lemma uses the faster search of `coq/framework/RRBAFast72.v`. All lines of a shard have it, or none |
+| `fast` | only in stages E, F and J: the lemma uses the faster search of `coq/framework/RRBAFast72.v`. All lines of a shard have it, or none |
 
 Each line becomes one lemma `~halts (TM_from_str "<tm>") c0` proven with
 `rrba72_loop<1|2>_correct _ (<minb0>%nat, <minb1>%nat) <n_skip> <k> <maxT>%N` (`rrba72_fast<1|2>_correct` for a `fast`
@@ -253,7 +254,7 @@ theorems hold for all arguments, so the values are hints: a wrong one makes `Qed
 
 As for the bouncers and the CTL machines, the proof files are not committed: `scripts/gen_rrba.py render` writes them
 to `_build/rrba/<shard>/<shard>_R<nnnn>.v` (in stages A to D the lemma lines are exactly those that `tools/rrba/rbatch.py`
-compiled in the run); the packing (sorted by estimated Qed time, files of about 120 s, in stages E and F about 300 s, on the reference machine, at most 100
+compiled in the run); the packing (sorted by estimated Qed time, files of about 120 s, in stage E about 300 s, on the reference machine, at most 100
 lemmas) is a deterministic function of the certificate lines. `certs/rrba/files.tsv` is the manifest (`file lemmas est_ms
 sha256`, plus `# machines <count> sha256 <hash>` and `# stage <letter> machines <count> sha256 <hash>`).
 `scripts/make_rrba_certs.py` builds this directory from the finished `run_shard.sh` output directories of a stage: only
@@ -263,16 +264,16 @@ whose lemma failed is left out and counted. With `--maxt TABLE` it writes `fast`
 **Chunk table.** `certs/rrba/chunks/<stage>.tsv` (header `chunk input input_sha256 decided proven`, tab-separated,
 sorted by chunk) has one row per input chunk of the stage: the number of input machines, the sha256 of the chunk's
 input list (one machine per line, in input order), the number of machines `rrba72` decided and the number proven
-(certificate lines). `certs/rrba/slow.tsv` lists the measured time of the 2,999 lemmas that are far slower than the
+(certificate lines). `certs/rrba/slow.tsv` lists the measured time of the 3,051 lemmas that are far slower than the
 estimate formula; it is used only for packing and planning. `scripts/gen_rrba.py check` (and therefore `scripts/check_sources.py`) requires that the proven
 counts of the chunks of every shard add up to its certificate lines. Like the CTL provenance, the table is
 documentation: the proofs do not depend on it.
 
 **Stage table.** `certs/rrba/stages.tsv` (header `stage input runner`, tab-separated) states for every stage where its
 input comes from and which runner decided it: input `C2` means that each chunk is the chunk of the C2 list minus the
-machines C2 decided in it (stages A and C), `OPEN` that the chunks are pieces of the list of open holdouts (stage E) or the lists of open children of halters (stages F and G), a stage letter means that each chunk is that stage's input of the same
+machines C2 decided in it (stages A and C), `OPEN` that the chunks are pieces of the list of open holdouts (stage E) or the lists of open children of halters (stages F, G and J), a stage letter means that each chunk is that stage's input of the same
 chunk minus the machines that stage DECIDED there (stage B from A, stage D from C); the runner is `rrba72` (stage A)
-or `rrba-rs` with the sha256 of its binary (stages B-G). `scripts/gen_rrba.py check` checks on the chunk tables that
+or `rrba-rs` with the sha256 of its binary (stages B-G and J). `scripts/gen_rrba.py check` checks on the chunk tables that
 every stage with certificates is listed, that a stage with input `p` has exactly the chunks of `p` with undecided
 machines, each with input = input(`p`) - DECIDED(`p`), and that no chunk is in two stages with input `C2`. The
 machine lists of the chunks were checked against the run outputs before publication (their sha256 are in the chunk
@@ -284,7 +285,7 @@ from DECIDED, not from proven), so they stay open.
 `certs/halt/<table>.tsv` (plain text, tab-separated, header `tm steps rounds`, sorted by machine) holds one row for
 every machine of `halters/<table>.tsv`, for the four tables `halters` (6,009 rows), `halters_ext` (5,841),
 `halters_sweep` (18,475) and `halters_gpulin34` (21,151): 51,476 machines; and for `halters_children`
-(1,406 halting children of halters, not holdouts, docs/method.md 2h) and `halters_ctpoyo` (2 halters found by ctpoyo).
+(1,406 halting children of halters, not holdouts, docs/method.md 2h), `halters_children2` (471 more of them) and `halters_ctpoyo` (2 halters found by ctpoyo).
 
 | column | meaning |
 |---|---|
@@ -312,7 +313,7 @@ already exclude every machine of `halters/*.tsv`).
 ([tools/blocksim/](../tools/blocksim/README.md)) decided and that `accel_halts` / `accel_nonhalts` of
 [BlockSim72.v](../coq/framework/BlockSim72.v) proves. Shards `h<NNN>` hold halting machines, shards `n<NNN>` machines that
 never halt (translated cyclers and cyclers); 1,000 machines per shard, sorted by machine within each kind. The
-100 machines of shard `n100` and the machines of the shards `h900` ... `h935` and `n920` ... `n935` (12,957 halting, 50 not) are
+100 machines of shard `n100` and the machines of the shards `h900` ... `h940` and `n920` ... `n940` (13,417 halting, 95 not) are
 children of halters (docs/method.md 2h) and not in the holdout list. The shards `h950` and `h951` are 1,205 holdouts found by ctpoyo.
 All others are holdouts as well.
 

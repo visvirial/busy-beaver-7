@@ -376,7 +376,8 @@ Every machine of the four halter tables (`halters/halters.tsv`, `halters_ext.tsv
 A halter that stops at an undefined transition `---` stands, in tree normal form, for all machines that fill it.
 With one `---` the only child is the halting machine itself (`---` -> `1RZ`); with two or more, filling the halting
 transition (2 writes x 2 moves x 7 states = 28 children, all states being used) leaves machines that can still halt at
-another `---` or run forever. They are not in the 12,662,080-machine holdout list. Five sets of parents were enumerated (December 2026). Every decided child
+another `---` or run forever. They are not in the 12,662,080-machine holdout list. Five sets of parents were enumerated (December 2026); a sixth set of children is a
+list by Andrew Ducharme, described at the end of this section. Every decided child
 is proven in Coq here:
 
 | parents | children | run forever | halt | open | shards |
@@ -386,10 +387,12 @@ is proven in Coq here:
 | 228 of `halters_sweep.tsv` | 7,728 | 6,167 | 1,198 | 363 | CTL `h000` ... `h002`; bitpack `k001`; RRBA `f000`, `g000`; bouncers `c2_90`; accel `h900` ... |
 | 173 of `halters.tsv` and `halters_ext.tsv` | 5,964 | 4,513 | 1,042 | 409 | CTL `j000`; accel `h930`, `h931`, `n930`, `n931` |
 | 16 of the halters of ctpoyo (2j) | 672 | 543 | 90 | 39 | CTL `j001`; accel `h935`, `n935` |
-| total | 93,716 | 72,494 | 14,363 | 6,859 | |
+| (list by Andrew Ducharme, see below) | 26,217 | 343 | 931 | 24,943 | bitpack `k002`; RRBA `j000`; bouncers `c2_91`; accel `h940`, `n940` |
+| total | 119,933 | 72,837 | 15,294 | 31,802 | |
 
 The table `halters/halters_children.tsv` has 1,406 halting children of the 167 and the 228 parents, all with at most 2^34 steps
-(`bp_HALT_spec`); the other halting children (12,957) are in `certs/accel/`.
+(`bp_HALT_spec`), and `halters/halters_children2.tsv` 471 of the sixth set (1.00 * 10^10 to 2.10 * 10^11 steps, the same checker); the other
+halting children (13,417) are in `certs/accel/`.
 
 The first two sets were enumerated on 2026-12-21:
 
@@ -446,6 +449,18 @@ children that still had two `---`. No halter among the grandchildren has a secon
 the configurations of stages A-D) decided 5,017: chunks `c0000` (stage A) and `c0001` (stages B-D) for the 173 halters, `c0010` and `c0011`
 for the 16. The block simulator decided 1,132 halters and 39 machines that never halt, all proven with the accelerated checker. The ten RRBA
 configurations of stage F and `bouncer7` (10^10 steps) decided none of the machines that were left.
+
+**The list of 26,217 children by Andrew Ducharme** (`7x2_branch_holdouts_26217.txt`, Discord #bb7, 2026-12-31) has the machines that his own deciders
+left open on branches outside the holdout list. The machines he had decided before are not counted here. None of the 26,217 is
+a holdout or a child in the five sets above. Results (all lemmas compiled):
+
+- RRBA stage J (the ten configurations of stage F, chunk `k0003`) decided 124.
+- The block simulator (10^9 operations) on the other 26,093 found 926 halters (1.00 * 10^10 to 1.71 * 10^17 steps, the same step count on other block
+  grids) and 49 machines that never halt; `bouncer7` (10^10 steps) decided 27, 4 of them among these 49. The 45 others are the shard `n940`.
+- `gpulin` (`MAXSTEPS` = 2^34) on the 25,095 machines still open found 147 translated cyclers (shard `k002`) and 5 halters, all confirmed on CPUs.
+
+Of the 931 halters, 471 are proven with `bp_HALT_spec` and 460 with the accelerated checker (`h940`). Each has a single `---`, so they have no
+children of their own. 24,943 machines are open.
 
 A child follows its parent up to the parent's halting step, but this does not rule out RRBA: `maxT` limits the number of
 rules that are built, not the number of machine steps, and one rule can cover any number of steps.
